@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agente Automático de Despacho y Tirillas 80mm - Alfa Transportes S.A.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #f8fafc;
+      margin: 0;
+    }
+
+    /* En pantalla ocultamos el contenedor raíz de impresión térmica directa */
+    #thermal-print-root {
+      display: none;
+    }
+
+    /* REGLA ESTRICTA DE IMPRESIÓN EN ROLLO TÉRMICO DE 80MM (72MM ÚTILES) */
+    @media print {
+      @page {
+        size: 80mm auto;
+        margin: 0;
+      }
+
+      html, body {
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+
+      #app-shell, #agent-toast {
+        display: none !important;
+      }
+
+      #thermal-print-root {
+        display: block !important;
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: 'Courier New', Courier, monospace, Arial !important;
+      }
+
+      #thermal-print-root .tirilla-ticket {
+        width: 72mm !important;
+        margin: 0 auto !important;
+        padding: 2.5mm 1mm 5mm 1mm !important;
+        color: #000000 !important;
+        background: #ffffff !important;
+      }
+
+      #thermal-print-root .tirilla-page-break {
+        page-break-after: always !important;
+        break-after: page !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Contenedor exclusivo para la impresora térmica de 80mm al ejecutar window.print() -->
+  <div id="thermal-print-root"></div>
+
+  <!-- Notificación flotante del Agente -->
+  <div id="agent-toast"
+       class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-emerald-950/95 border-2 border-emerald-400 text-emerald-100 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold">
+  </div>
+
+  <!-- Interfaz Principal del Sistema -->
+  <div id="app-shell" class="min-h-screen flex flex-col">
+
+    <!-- Barra Superior -->
+    <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur">
+      <div class="max-w-[1480px] mx-auto px-4 md:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center font-black text-white text-lg shadow-lg">
+            ALFA
+          </div>
+          <div>
+            <h1 class="text-lg md:text-xl font-black tracking-tight text-white">
+              Agente Inteligente de Auto-Despacho y Tirillas 80mm
+            </h1>
+            <p class="text-xs text-slate-400">
+              Sociedad Transportadora y Comercializadora Alfa S.A. · Microbuses Ocaña
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="AlfaApp.openTVScreen()"
+                  class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 flex items-center gap-1.5 transition"
+                  title="Abrir Pantalla Pública tipo Aeropuerto para Televisor en Sala de Despacho">
+            📺 Pantalla TV Sala
+          </button>
+
+          <button onclick="AlfaApp.openDriverMobileView()"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-400/30 flex items-center gap-1.5 transition"
+                  title="Abrir Vista Móvil Digital del Conductor">
+            📱 Vista Conductor
+          </button>
+
+          <a href="./recaudos/admin.html"
+             target="_blank" rel="noopener"
+             class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-400/40 flex items-center gap-1.5 transition"
+             title="Abrir Sistema de Recaudos Alfa (admin.html) en pestaña nueva">
+            💰 Sistema de Recaudos
+          </a>
+
+          <div id="header-agent-pill" onclick="AlfaApp.toggleAgentRunning()" title="Clic para activar/pausar piloto automático">
+            AGENTE EN ESPERA
+          </div>
+
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5">
+            <div>
+              <div id="header-clock-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                HORA REAL
+              </div>
+            </div>
+            <div id="header-live-clock" class="font-mono text-xl font-black text-white tracking-wider">
+              00:00:00
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación de Módulos -->
+      <div class="max-w-[1480px] mx-auto px-4 md:px-6 pb-3 flex flex-wrap gap-2">
+        <button data-tab-btn="config" onclick="AlfaApp.switchTab('config')">
+          <span>⚙ 1. Configurar Día y Rutas</span>
+        </button>
+        <button data-tab-btn="agent" onclick="AlfaApp.switchTab('agent')">
+          <span>🤖 2. Consola Auto-Despacho</span>
+        </button>
+        <button data-tab-btn="incidents" onclick="AlfaApp.switchTab('incidents')">
+          <span>🔧 3. Varados y Relevos</span>
+        </button>
+        <button data-tab-btn="control" onclick="AlfaApp.switchTab('control')">
+          <span>⏱ Control de Caídos (QR)</span>
+        </button>
+        <button data-tab-btn="whatsapp" onclick="AlfaApp.switchTab('whatsapp')">
+          <span>📲 4. WhatsApp Conductores</span>
+        </button>
+        <button data-tab-btn="printer" onclick="AlfaApp.switchTab('printer')">
+          <span>🖨 5. Tirillas 80mm</span>
+        </button>
+        <button data-tab-btn="cards" onclick="AlfaApp.switchTab('cards')">
+          <span>📋 6. Tarjetas del Día</span>
+        </button>
+        <button data-tab-btn="fleet" onclick="AlfaApp.switchTab('fleet')">
+          <span>🚌 7. Flota (44)</span>
+        </button>
+        <button data-tab-btn="gps" onclick="AlfaApp.switchTab('gps')">
+          <span>🗺️ 8. Mapa GPS en Vivo</span>
+        </button>
+        <button data-tab-btn="recaudos" onclick="AlfaApp.switchTab('recaudos')">
+          <span>💰 9. Recaudos</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="max-w-[1480px] w-full mx-auto px-4 md:px-6 py-5 flex-1 space-y-5">
+
+      <!-- Franja de Indicadores Clave -->
+      <div id="top-kpi-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+      <!-- Pestaña 1: Configuración del Día -->
+      <section data-tab-panel="config">
+        <div id="panel-config-content"></div>
+      </section>
+
+      <!-- Pestaña 2: Agente Automático en Vivo -->
+      <section data-tab-panel="agent" class="hidden space-y-4">
+        <div id="agent-controls-bar"></div>
+        <div id="agent-live-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-5"></div>
+      </section>
+
+      <!-- Pestaña Control de Caídos con QR -->
+      <section data-tab-panel="control" class="hidden">
+        <div id="ctl-camera-box" class="hidden mb-4 max-w-sm">
+          <video id="ctl-video" muted playsinline class="w-full rounded-2xl bg-black"></video>
+        </div>
+        <div id="panel-control-content"></div>
+      </section>
+
+      <!-- Pestaña Varados y Relevos -->
+      <section data-tab-panel="incidents" class="hidden">
+        <div id="panel-incidents-content"></div>
+      </section>
+
+      <!-- Pestaña WhatsApp Conductores -->
+      <section data-tab-panel="whatsapp" class="hidden">
+        <div id="panel-whatsapp-content"></div>
+      </section>
+
+      <!-- Pestaña 3: Centro de Impresión de Tirillas 80mm -->
+      <section data-tab-panel="printer" class="hidden">
+        <div id="panel-printer-content"></div>
+      </section>
+
+      <!-- Pestaña 4: Matriz de Tarjetas Asignadas -->
+      <section data-tab-panel="cards" class="hidden">
+        <div id="panel-cards-content"></div>
+      </section>
+
+      <!-- Pestaña 5: Base de Datos de Flota -->
+      <section data-tab-panel="fleet" class="hidden">
+        <div id="panel-fleet-content"></div>
+      </section>
+
+      <!-- Pestaña 8: Mapa GPS en Tiempo Real (Ocaña) -->
+      <section data-tab-panel="gps" class="hidden space-y-4">
+        <div id="gps-top-bar"></div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 space-y-4">
+            <div class="bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-xl">
+              <div id="gps-map-canvas" class="w-full h-[520px] bg-slate-950 flex items-center justify-center text-slate-400 text-xs">
+                Cargando mapa de Ocaña...
+              </div>
+            </div>
+            <div id="gps-admin-history-panel"></div>
+            <div id="gps-config-panel"></div>
+          </div>
+          <div class="lg:col-span-4">
+            <div id="gps-side-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pestaña 9: Sistema de Recaudos Alfa (Integrado) -->
+      <section data-tab-panel="recaudos" class="hidden space-y-3">
+        <div class="bg-slate-800/70 border border-emerald-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-black text-white">💰 Sistema de Recaudos Alfa S.A.</h3>
+            <p class="text-xs text-slate-400">Conectado a <code>AUTOMOVILES_SISTEMA/admin.html</code> (Recaudo, Recibos, Estado de Cuenta y Pólizas).</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="document.getElementById('recaudos-iframe').src = document.getElementById('recaudos-iframe').src"
+                    class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold">
+              🔄 Recargar Recaudos
+            </button>
+            <a href="./recaudos/admin.html"
+               target="_blank" rel="noopener"
+               class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow">
+              ↗ Abrir Recaudos en Pestaña Completa
+            </a>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-xl">
+          <iframe id="recaudos-iframe"
+                  src="./recaudos/admin.html"
+                  class="w-full h-[760px] border-0 bg-slate-950"
+                  title="Sistema de Recaudos Alfa"></iframe>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Scripts del Agente -->
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/vendor/jsQR.js"></script>
+  <script src="js/fleet_data.js"></script>
+  <script src="js/master_schedules.js"></script>
+  <script src="js/scheduler_engine.js"></script>
+  <script src="js/incidents_engine.js"></script>
+  <script src="js/live_trips_engine.js"></script>
+  <script src="js/control_engine.js"></script>
+  <script src="js/wa_protocol.js"></script>
+  <script src="js/qr_scanner.js"></script>
+  <script src="js/tirilla_printer.js"></script>
+  <script src="js/whatsapp_tv_sync.js"></script>
+  <script src="js/gps_tracker.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

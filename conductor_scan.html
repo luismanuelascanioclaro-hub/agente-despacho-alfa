@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Registro de Puntos de Control - Alfa Transportes S.A.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #090d16; color: #f8fafc; margin: 0; }
+    .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    video { width: 100%; border-radius: 16px; background: #000; }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+  <div class="max-w-md mx-auto px-4 pt-5 space-y-4">
+
+    <div class="bg-gradient-to-r from-blue-900 via-slate-900 to-emerald-950 border border-slate-700 rounded-3xl p-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">ALFA TRANSPORTES S.A.</div>
+          <h1 class="text-lg font-black">Puntos de Control</h1>
+        </div>
+        <div class="text-right">
+          <div id="clock" class="mono text-xl font-black">00:00:00</div>
+          <div id="net" class="text-[10px] font-bold"></div>
+        </div>
+      </div>
+      <label class="block text-[11px] font-bold uppercase text-slate-300 mt-3 mb-1">Mi número interno</label>
+      <select id="interno" class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-3 py-2.5 text-sm font-extrabold"></select>
+    </div>
+
+    <div id="result" class="hidden"></div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
+      <button id="btn-scan" class="w-full py-4 rounded-2xl bg-emerald-600 active:bg-emerald-500 text-white font-black text-base">
+        📷 ESCANEAR PUNTO DE CONTROL
+      </button>
+      <div id="cam" class="hidden space-y-2">
+        <video id="video" muted></video>
+        <button id="btn-stop" class="w-full py-2 rounded-xl bg-slate-800 text-slate-200 text-sm font-bold">Cerrar cámara</button>
+      </div>
+      <div id="cam-warn" class="hidden text-xs text-amber-300"></div>
+
+      <details class="text-xs text-slate-400">
+        <summary class="cursor-pointer font-bold">¿No abre la cámara? Escriba o pegue el código</summary>
+        <div class="flex gap-2 mt-2">
+          <input id="manual" placeholder="ALFA|P|13|2" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+          <button id="btn-manual" class="px-4 rounded-xl bg-blue-600 text-white font-bold text-sm">OK</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4">
+      <h2 class="text-sm font-black uppercase mb-2">Mis registros de hoy</h2>
+      <div id="history" class="space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/vendor/jsQR.js"></script>
+  <script src="js/fleet_data.js"></script>
+  <script src="js/master_schedules.js"></script>
+  <script src="js/control_engine.js"></script>
+  <script src="js/qr_scanner.js"></script>
+  <script>
+    const C = window.AlfaControl;
+    const KEY_INT = "alfa_driver_interno_v1";
+    let stopCam = null;
+
+    // Nombre legible de cada punto: código de ruta + índice -> etiqueta
+    function pointInfo(code, idx) {
+      const all = [...window.ALFA_ROUTES_CONFIG.DIRECTOS, ...window.ALFA_ROUTES_CONFIG.AGUAS_CLARAS];
+      const rc = all.find((r) => r.code === String(code));
+      const cp = rc && rc.checkpoints ? rc.checkpoints[idx] : null;
+      return { route: rc ? rc.id : "Ruta " + code, label: cp ? cp.label : "Punto " + (idx + 1), color: rc ? rc.color : "#64748b" };
+    }
+
+    function fillFleet() {
+      const sel = document.getElementById("interno");
+      const saved = localStorage.getItem(KEY_INT) || "";
+      sel.innerHTML =
+        `<option value="">— Seleccione —</option>` +
+        window.ALFA_FLEET_DEFAULT.map(
+          (v) => `<option value="${v.interno}" ${String(v.interno) === saved ? "selected" : ""}>#${v.interno} · ${v.placa} · ${v.conductor}</option>`
+        ).join("");
+      sel.onchange = () => {
+        localStorage.setItem(KEY_INT, sel.value);
+        renderHistory();
+      };
+    }
+
+    // Busca el plan (nube o panel local) para decirle al conductor si va a tiempo
+    async function getTrips() {
+      const cloud = await C.fetchPlan(C.todayISO());
+      if (cloud && cloud.length) return cloud;
+      try {
+        const snap = JSON.parse(localStorage.getItem("alfa_live_snapshot_v1") || "null");
+        if (snap && snap.cards) {
+          return C.compactTrips({ dispatches: snap.cards.flatMap((c) => c.trips) });
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function showResult(kind, title, lines, color) {
+      const el = document.getElementById("result");
+      const palette = {
+        ok: "border-emerald-400 bg-emerald-950/70",
+        late: "border-rose-400 bg-rose-950/70",
+        early: "border-amber-400 bg-amber-950/70",
+        info: "border-blue-400 bg-blue-950/70",
+        err: "border-rose-500 bg-rose-950/80"
+      }[kind];
+      el.className = `border-2 rounded-3xl p-4 ${palette}`;
+      el.innerHTML = `<div class="text-xs font-extrabold uppercase opacity-80">${title}</div>${lines
+        .map((l) => `<div class="${l.big ? "text-2xl font-black mt-1" : "text-sm mt-1 opacity-90"}">${l.t}</div>`)
+        .join("")}`;
+      if (navigator.vibrate) navigator.vibrate(kind === "err" ? [200, 100, 200] : 120);
+    }
+
+    async function handleScan(text) {
+      const interno = document.getElementById("interno").value;
+      const parsed = C.parseScan(text);
+      if (!parsed) return showResult("err", "Código no válido", [{ t: "Este QR no es de Alfa Transportes.", big: false }]);
+      if (parsed.kind !== "P") return showResult("err", "Ese es el QR de la tirilla", [{ t: "Ese QR se entrega al despachador al llegar a terminal. Aquí escanee el QR del punto de control.", big: false }]);
+      if (!interno) return showResult("err", "Falta su número interno", [{ t: "Seleccione su interno arriba y vuelva a escanear.", big: false }]);
+
+      const info = pointInfo(parsed.code, parsed.idx);
+      const now = C.nowMinOfDay();
+      const res = C.recordPointScan(interno, parsed.code, parsed.idx, now, C.todayISO(), "celular");
+      const hms = new Date().toTimeString().slice(0, 8);
+
+      if (res.dup) {
+        return showResult("info", "Ya estaba registrado", [
+          { t: `${info.label}`, big: true },
+          { t: `Lectura anterior a las ${C.minToHm(res.existing.min)}. No se duplicó.` }
+        ]);
+      }
+
+      // Comparación con la hora programada (si hay plan disponible)
+      let verdict = null;
+      const trips = await getTrips();
+      if (trips) {
+        const rows = C.evaluate(trips, C.loadCheckins(C.todayISO()).filter((c) => String(c.interno) === String(interno)), C.getCfg(), {}, now);
+        let best = null;
+        rows.forEach((r) => {
+          if (r.trip.i !== String(interno) || r.trip.c !== String(parsed.code)) return;
+          const cp = r.cps[parsed.idx];
+          if (cp && cp.act !== null && (!best || Math.abs(cp.act - now) < Math.abs(best.act - now))) best = cp;
+        });
+        if (best) verdict = best;
+      }
+
+      if (verdict) {
+        const d = verdict.delay;
+        const kind = verdict.status === "OK" ? "ok" : verdict.status === "CAIDO" ? "late" : "early";
+        const msg = verdict.status === "OK" ? "✔ A TIEMPO" : verdict.status === "CAIDO" ? `⚠ VA CAÍDO ${d} MIN` : `⚡ VA ADELANTADO ${-d} MIN`;
+        showResult(kind, `${info.route} · registrado`, [
+          { t: info.label, big: true },
+          { t: msg, big: true },
+          { t: `Programado ${C.minToHm(verdict.exp)} · Usted ${hms}` }
+        ]);
+      } else {
+        showResult("ok", `${info.route} · registrado`, [
+          { t: info.label, big: true },
+          { t: `Hora de paso: ${hms}` },
+          { t: C.cloudEnabled() ? "Enviado al despacho." : "Guardado en este equipo." }
+        ]);
+      }
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const interno = document.getElementById("interno").value;
+      const list = C.loadCheckins(C.todayISO())
+        .filter((c) => c.kind === "P" && String(c.interno) === String(interno))
+        .sort((a, b) => b.min - a.min)
+        .slice(0, 12);
+      document.getElementById("history").innerHTML = list.length
+        ? list
+            .map((c) => {
+              const i = pointInfo(c.code, c.idx);
+              return `<div class="flex justify-between items-center bg-slate-950 rounded-xl px-3 py-2">
+                <div><div class="font-bold" style="color:${i.color}">${i.route}</div><div class="text-xs text-slate-400">${i.label}</div></div>
+                <div class="mono font-black">${C.minToHm(c.min)}</div></div>`;
+            })
+            .join("")
+        : `<div class="text-xs text-slate-500">Aún no hay registros.</div>`;
+    }
+
+    async function startCamera() {
+      const warn = document.getElementById("cam-warn");
+      warn.classList.add("hidden");
+      if (!window.AlfaQrScanner.supported) {
+        warn.textContent = "Este navegador no permite usar la cámara en esta página. Use la cámara normal del celular o escriba el código.";
+        return warn.classList.remove("hidden");
+      }
+      try {
+        document.getElementById("cam").classList.remove("hidden");
+        stopCam = await window.AlfaQrScanner.start(document.getElementById("video"), (txt) => {
+          handleScan(txt);
+          closeCamera();
+        });
+      } catch (e) {
+        document.getElementById("cam").classList.add("hidden");
+        warn.textContent = "No se pudo abrir la cámara. Dé el permiso de cámara, o abra la página con https://. Mientras tanto use la cámara normal del celular.";
+        warn.classList.remove("hidden");
+      }
+    }
+    function closeCamera() {
+      if (stopCam) stopCam();
+      stopCam = null;
+      document.getElementById("cam").classList.add("hidden");
+    }
+
+    document.getElementById("btn-scan").onclick = startCamera;
+    document.getElementById("btn-stop").onclick = closeCamera;
+    document.getElementById("btn-manual").onclick = () => {
+      const v = document.getElementById("manual").value.trim();
+      if (v) handleScan(v);
+      document.getElementById("manual").value = "";
+    };
+
+    function tick() {
+      document.getElementById("clock").textContent = new Date().toTimeString().slice(0, 8);
+      const net = document.getElementById("net");
+      net.textContent = navigator.onLine ? (C.cloudEnabled() ? "● En línea" : "● Solo este equipo") : "● Sin señal (se enviará luego)";
+      net.className = "text-[10px] font-bold " + (navigator.onLine ? "text-emerald-400" : "text-amber-400");
+    }
+    setInterval(tick, 1000);
+    window.addEventListener("online", () => C.flushOutbox());
+    setInterval(() => C.flushOutbox(), 20000);
+
+    fillFleet();
+    tick();
+    renderHistory();
+    C.flushOutbox();
+
+    // Si el QR era un enlace, la cámara normal del celular abre esta página con ?cp=...
+    const cp = new URLSearchParams(location.search).get("cp");
+    if (cp) {
+      history.replaceState(null, "", location.pathname);
+      handleScan("?cp=" + encodeURIComponent(cp));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pantalla Pública TV - Sala de Despacho Alfa Transportes S.A.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #0f172a 0%, #020617 100%);
+      color: #f8fafc;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes callPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      50% { transform: scale(1.01); box-shadow: 0 0 40px 8px rgba(16, 185, 129, 0.35); }
+    }
+    .call-flash { animation: callPulse 1.4s infinite; }
+    @keyframes tickerMove {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    .ticker-content {
+      display: inline-block;
+      white-space: nowrap;
+      animation: tickerMove 32s linear infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col select-none">
+
+  <!-- Encabezado Gigante de Sala de Despacho -->
+  <header class="bg-slate-950/90 border-b-2 border-blue-500/40 px-6 md:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center font-black text-2xl text-white shadow-xl">
+        ALFA
+      </div>
+      <div>
+        <div class="flex items-center gap-3">
+          <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white uppercase">
+            SALA DE DESPACHO · MICROBUSES OCAÑA
+          </h1>
+          <span id="tv-modality-badge" class="px-3 py-1 rounded-full text-sm font-black bg-blue-600 text-white">
+            DIRECTOS
+          </span>
+        </div>
+        <p id="tv-subtitle" class="text-sm text-slate-400 font-semibold mt-0.5">
+          Sociedad Transportadora y Comercializadora Alfa S.A. · Sincronización en Vivo
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <button id="btn-sound" onclick="toggleTvSound()"
+              class="px-3.5 py-2 rounded-xl bg-emerald-600/25 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold hover:bg-emerald-600/40">
+        🔊 Timbre y Voz TV: ON
+      </button>
+      <button onclick="toggleFullscreen()"
+              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-bold">
+        ⛶ Pantalla Completa (F11)
+      </button>
+      <div class="bg-black border-2 border-slate-700 rounded-2xl px-5 py-2 text-right shadow-inner">
+        <div id="tv-date" class="text-[11px] font-bold uppercase text-emerald-400 tracking-widest">----</div>
+        <div id="tv-clock" class="mono text-3xl md:text-4xl font-extrabold text-white leading-none mt-0.5">00:00:00</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner de Llamado Inmediato cuando el Agente acaba de despachar un carro -->
+  <div id="tv-call-banner" class="hidden mx-6 md:mx-10 mt-5 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-5 border-4 border-emerald-300 shadow-2xl call-flash">
+  </div>
+
+  <!-- Cuerpo Principal Tipo Aeropuerto -->
+  <main class="flex-1 px-6 md:px-10 py-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+
+    <!-- Izquierda: Destacado Próximo en Salir + En Ruta -->
+    <div class="lg:col-span-5 flex flex-col gap-5">
+      <div id="tv-next-card" class="bg-gradient-to-br from-slate-900 via-blue-950/60 to-slate-950 border-2 border-blue-500/60 rounded-3xl p-6 shadow-2xl flex-1 flex flex-col justify-between">
+        <div class="text-center text-slate-400 py-10">Esperando datos del panel principal...</div>
+      </div>
+
+      <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-5">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-sm font-black uppercase tracking-wider text-cyan-300">Últimos Despachos Emitidos</h3>
+          <span id="tv-kpi-counter" class="text-xs font-bold text-slate-400">0 despachados</span>
+        </div>
+        <div id="tv-recent-list" class="grid grid-cols-2 gap-2.5"></div>
+      </div>
+    </div>
+
+    <!-- Derecha: Tablero Aeropuerto de Próximas 8 Salidas -->
+    <div class="lg:col-span-7 bg-slate-900/90 border-2 border-slate-800 rounded-3xl p-6 flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-3.5 h-3.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <h2 class="text-xl md:text-2xl font-black uppercase tracking-wide text-white">
+            PRÓXIMOS TURNOS DE SALIDA
+          </h2>
+        </div>
+        <span class="text-xs font-bold uppercase text-slate-400">Presentarse 5 min antes en plataforma</span>
+      </div>
+
+      <div class="overflow-x-auto flex-1">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="text-xs font-extrabold uppercase text-slate-400 border-b-2 border-slate-800">
+              <th class="py-2.5 px-3">Hora</th>
+              <th class="py-2.5 px-3">Interno</th>
+              <th class="py-2.5 px-3">Tarjeta</th>
+              <th class="py-2.5 px-3">Ruta Asignada</th>
+              <th class="py-2.5 px-3">Conductor</th>
+              <th class="py-2.5 px-3 text-right">Estado</th>
+            </tr>
+          </thead>
+          <tbody id="tv-board-rows" class="divide-y divide-slate-800/80 text-base">
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Cinta Inferior Informativa (Ticker) -->
+  <footer class="bg-slate-950 border-t border-slate-800 py-2.5 px-4 overflow-hidden">
+    <div id="tv-ticker" class="ticker-content text-sm font-bold text-amber-300">
+      🚌 ALFA TRANSPORTES S.A. OCAÑA · Por favor verifique su horario de salida en pantalla y reclame su tirilla térmica de 80mm en ventanilla · Respete los puntos de control y tiempos de ruta.
+    </div>
+  </footer>
+
+  <script src="js/fleet_data.js"></script>
+  <script src="js/master_schedules.js"></script>
+  <script src="js/scheduler_engine.js"></script>
+  <script src="js/whatsapp_tv_sync.js"></script>
+  <script>
+    let tvSoundEnabled = true;
+    let lastAnnouncedAlertTs = 0;
+    let currentSnap = null;
+
+    function toggleTvSound() {
+      tvSoundEnabled = !tvSoundEnabled;
+      const btn = document.getElementById("btn-sound");
+      btn.textContent = tvSoundEnabled ? "🔊 Timbre y Voz TV: ON" : "🔇 Timbre y Voz TV: OFF";
+      btn.className = tvSoundEnabled
+        ? "px-3.5 py-2 rounded-xl bg-emerald-600/25 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold"
+        : "px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-bold";
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    // Genera un timbre limpio tipo aeropuerto con Web Audio API (sin archivos externos)
+    function playAirportChimeAndSpeak(alertObj) {
+      if (!tvSoundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const notes = [523.25, 659.25, 783.99]; // Do - Mi - Sol
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.22);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.22 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.22);
+          osc.stop(ctx.currentTime + i * 0.22 + 0.45);
+        });
+      } catch (e) {}
+
+      if ("speechSynthesis" in window && alertObj) {
+        setTimeout(() => {
+          try {
+            const u = new SpeechSynthesisUtterance(
+              `Atención sala de despacho. Vehículo número ${alertObj.interno}, tarjeta ${alertObj.cardId}, pasar a salida para ruta ${alertObj.route}, hora ${alertObj.startHm}.`
+            );
+            u.lang = "es-CO";
+            window.speechSynthesis.speak(u);
+          } catch (e) {}
+        }, 750);
+      }
+    }
+
+    function buildFallbackSnapshot() {
+      // Si se abre pantalla_tv.html sola sin haber abierto index.html aún, genera plan por defecto
+      const plan = window.AlfaSchedulerEngine.buildDailyPlan({
+        modality: "DIRECTOS",
+        shiftType: "LV",
+        activeVehicles: window.ALFA_FLEET_DEFAULT,
+        enabledRoutes: ["DIRECTO UFPS", "ERMITA", "NUEVA ESPAÑA", "HATILLO", "CIRCUNVALAR UFPS"]
+      });
+      const now = new Date();
+      const secNow = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+      const minNow = secNow / 60;
+      return {
+        dateStr: now.toISOString().slice(0, 10),
+        modalityLabel: "DIRECTOS",
+        shiftLabel: "Lunes a Viernes",
+        secNow,
+        clockHms: now.toTimeString().slice(0, 8),
+        agentRunning: false,
+        totalBuses: plan.numBuses,
+        totalAssigned: plan.audit.totalAssigned,
+        dispatchedCount: 0,
+        upcoming: plan.dispatches.filter((d) => d.startMin >= minNow - 5).slice(0, 10),
+        recentDispatches: []
+      };
+    }
+
+    function renderTV(snap) {
+      if (!snap) return;
+      currentSnap = snap;
+
+      document.getElementById("tv-modality-badge").textContent = `${snap.modalityLabel} (${snap.totalBuses} BUSES)`;
+      document.getElementById("tv-subtitle").textContent = `${snap.shiftLabel} · ${snap.agentRunning ? "Piloto Automático Activo" : "Monitoreo de Sala"}`;
+      document.getElementById("tv-date").textContent = snap.dateStr;
+      document.getElementById("tv-clock").textContent = snap.clockHms;
+      document.getElementById("tv-kpi-counter").textContent = `${snap.dispatchedCount} de ${snap.totalAssigned} viajes despachados`;
+
+      // Verificar si hay un llamado reciente (< 20 segundos)
+      const banner = document.getElementById("tv-call-banner");
+      if (snap.lastCalledAlert && Date.now() - snap.lastCalledAlert.triggeredAtMs < 20000) {
+        const al = snap.lastCalledAlert;
+        if (al.triggeredAtMs !== lastAnnouncedAlertTs) {
+          lastAnnouncedAlertTs = al.triggeredAtMs;
+          playAirportChimeAndSpeak(al);
+        }
+        banner.classList.remove("hidden");
+        banner.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <span class="px-4 py-2 rounded-2xl bg-black/40 text-white font-black text-xl uppercase">🔔 LLAMADO A SALIDA</span>
+              <div>
+                <div class="text-3xl md:text-4xl font-black text-white">
+                  INTERNO #${al.interno} <span class="text-emerald-200">(${al.placa} · ${al.cardId})</span>
+                </div>
+                <div class="text-lg font-bold text-emerald-100">${al.conductor}</div>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-sm uppercase font-extrabold text-emerald-100">RUTA Y HORA DE SALIDA</div>
+              <div class="text-3xl md:text-4xl font-black text-white">${al.route} · ${al.startHm}</div>
+            </div>
+          </div>
+        `;
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      // Tarjeta gigante del próximo vehículo
+      const nextEl = document.getElementById("tv-next-card");
+      const hero = (snap.upcoming || [])[0];
+      if (hero) {
+        const waitSec = Math.max(0, Math.round(hero.startMin * 60 - snap.secNow));
+        const mm = String(Math.floor(waitSec / 60)).padStart(2, "0");
+        const ss = String(waitSec % 60).padStart(2, "0");
+        nextEl.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="px-3.5 py-1 rounded-full bg-blue-500/25 border border-blue-400/40 text-blue-200 text-xs font-black uppercase tracking-wider">
+                PRÓXIMO VEHÍCULO EN PLATAFORMA
+              </span>
+              <span class="px-3 py-1 rounded-xl bg-slate-950 border border-slate-700 text-sm font-black text-amber-300">
+                TARJETA ${hero.cardId}
+              </span>
+            </div>
+
+            <div class="mt-4 flex items-baseline justify-between gap-4">
+              <div class="text-6xl md:text-7xl font-black text-emerald-400 tracking-tight">
+                #${hero.interno}
+              </div>
+              <div class="text-right">
+                <div class="text-xs uppercase text-slate-400 font-bold">Placa</div>
+                <div class="text-2xl font-black text-white">${hero.placa}</div>
+              </div>
+            </div>
+
+            <div class="text-base font-bold text-slate-300 mt-1 truncate">${hero.conductor}</div>
+
+            <div class="mt-5 p-4 rounded-2xl bg-slate-950/90 border border-slate-800">
+              <div class="text-xs uppercase font-bold text-slate-400">Ruta Asignada (Vuelta ${hero.tripNumber}/${hero.totalCardTrips})</div>
+              <div class="text-3xl md:text-4xl font-black mt-1" style="color:${hero.color}">${hero.route}</div>
+            </div>
+          </div>
+
+          <div class="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
+            <div>
+              <div class="text-xs uppercase text-slate-400 font-bold">Hora Programada</div>
+              <div class="mono text-4xl font-black text-white">${hero.startHm}</div>
+            </div>
+            <div class="text-right bg-black/70 border-2 border-emerald-500/50 rounded-2xl px-5 py-2.5">
+              <div class="text-[11px] uppercase font-extrabold text-emerald-300">Tiempo Restante</div>
+              <div class="mono text-4xl font-black text-emerald-400">${mm}:${ss}</div>
+            </div>
+          </div>
+        `;
+      } else {
+        nextEl.innerHTML = `<div class="text-center py-16 text-xl font-bold text-slate-400">Jornada completada · Sin salidas pendientes</div>`;
+      }
+
+      // Tabla de próximas 8 salidas
+      const rowsEl = document.getElementById("tv-board-rows");
+      const boardList = (snap.upcoming || []).slice(0, 8);
+      rowsEl.innerHTML = boardList
+        .map((d, idx) => {
+          const diffMin = Math.round(d.startMin - snap.secNow / 60);
+          const statusBadge =
+            diffMin <= 2
+              ? `<span class="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs animate-pulse">EN PLATAFORMA</span>`
+              : diffMin <= 6
+              ? `<span class="px-3 py-1 rounded-lg bg-amber-500/25 border border-amber-400/40 text-amber-300 font-extrabold text-xs">ALISTAR (${diffMin}m)</span>`
+              : `<span class="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold text-xs">EN ${diffMin} MIN</span>`;
+
+          return `
+          <tr class="${idx === 0 ? "bg-blue-950/35" : "hover:bg-slate-800/40"}">
+            <td class="py-3.5 px-3 mono text-xl font-black text-white">${d.startHm}</td>
+            <td class="py-3.5 px-3 text-2xl font-black text-emerald-400">#${d.interno}</td>
+            <td class="py-3.5 px-3">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-800 text-blue-300 font-extrabold text-sm">${d.cardId}</span>
+            </td>
+            <td class="py-3.5 px-3 font-black text-lg" style="color:${d.color}">${d.route}</td>
+            <td class="py-3.5 px-3 text-sm text-slate-300 font-semibold max-w-[200px] truncate">${d.conductor}</td>
+            <td class="py-3.5 px-3 text-right">${statusBadge}</td>
+          </tr>`;
+        })
+        .join("");
+
+      // Últimos despachos emitidos
+      const recentEl = document.getElementById("tv-recent-list");
+      const recents = (snap.recentDispatches || []).slice(0, 4);
+      recentEl.innerHTML = recents.length
+        ? recents
+            .map(
+              (r) => `
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+              <div>
+                <div class="font-black text-white text-sm">#${r.interno} <span class="text-xs text-slate-400">(${r.cardId})</span></div>
+                <div class="text-xs font-bold truncate max-w-[130px]" style="color:${r.color}">${r.route}</div>
+              </div>
+              <div class="text-right">
+                <div class="mono text-xs font-bold text-emerald-400">${r.startHm}</div>
+                <div class="text-[10px] text-slate-500">Tirilla #${String(r.ticketNo).padStart(4, "0")}</div>
+              </div>
+            </div>`
+            )
+            .join("")
+        : `<div class="col-span-2 text-xs text-slate-500 text-center py-3">Aún no se han registrado salidas</div>`;
+    }
+
+    // Suscribirse al canal en vivo del Panel Principal
+    window.AlfaWhatsAppTV.subscribeLiveSnapshot((data) => {
+      renderTV(data);
+    });
+
+    // Carga inicial y refresco de respaldo cada segundo
+    const initial = window.AlfaWhatsAppTV.readLiveSnapshot() || buildFallbackSnapshot();
+    renderTV(initial);
+
+    setInterval(() => {
+      const latest = window.AlfaWhatsAppTV.readLiveSnapshot();
+      if (latest) {
+        renderTV(latest);
+      } else {
+        renderTV(buildFallbackSnapshot());
+      }
+    }, 1000);
+  </script>
+</body>
+</html>

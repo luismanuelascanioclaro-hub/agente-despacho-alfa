@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Tarjeta Móvil del Conductor - Alfa Transportes S.A.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      margin: 0;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <div class="max-w-md mx-auto px-4 pt-5 space-y-4">
+    <!-- Encabezado Móvil -->
+    <div class="bg-gradient-to-r from-blue-900 via-slate-900 to-emerald-950 border border-slate-700 rounded-3xl p-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">ALFA TRANSPORTES S.A.</div>
+          <h1 class="text-lg font-black text-white">Tarjeta Digital del Conductor</h1>
+        </div>
+        <div class="text-right">
+          <div id="mob-date" class="text-[10px] font-bold text-slate-300">----</div>
+          <div id="mob-clock" class="mono text-base font-black text-white">00:00:00</div>
+        </div>
+      </div>
+
+      <div class="mt-3 pt-3 border-t border-white/10">
+        <label class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Seleccione su Número Interno:</label>
+        <select id="mob-vehicle-select" onchange="onSelectInterno(this.value)"
+                class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold text-white">
+        </select>
+      </div>
+    </div>
+
+    <!-- Próximo Turno del Conductor -->
+    <div id="mob-next-turn"></div>
+
+    <!-- Lista Completa de Recorridos del Día -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-black uppercase text-white">Mis Salidas de Hoy</h2>
+        <span id="mob-modality-pill" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-600/25 text-blue-300 border border-blue-500/30"></span>
+      </div>
+      <div id="mob-trips-list" class="space-y-2.5"></div>
+    </div>
+  </div>
+
+  <script src="js/fleet_data.js"></script>
+  <script src="js/master_schedules.js"></script>
+  <script src="js/scheduler_engine.js"></script>
+  <script src="js/whatsapp_tv_sync.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let selectedInterno = params.get("interno") || "";
+
+    function getActiveSnapshot() {
+      const snap = window.AlfaWhatsAppTV.readLiveSnapshot();
+      if (snap && snap.cards && snap.cards.length) return snap;
+
+      const plan = window.AlfaSchedulerEngine.buildDailyPlan({
+        modality: "DIRECTOS",
+        shiftType: "LV",
+        activeVehicles: window.ALFA_FLEET_DEFAULT,
+        enabledRoutes: ["DIRECTO UFPS", "ERMITA", "NUEVA ESPAÑA", "HATILLO", "CIRCUNVALAR UFPS"]
+      });
+      const now = new Date();
+      const secNow = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+      return {
+        dateStr: now.toISOString().slice(0, 10),
+        modalityLabel: "DIRECTOS",
+        shiftLabel: "Jornada Completa",
+        secNow,
+        clockHms: now.toTimeString().slice(0, 8),
+        cards: plan.cards
+      };
+    }
+
+    function onSelectInterno(val) {
+      selectedInterno = val;
+      renderMobile();
+    }
+
+    function renderMobile() {
+      const snap = getActiveSnapshot();
+      document.getElementById("mob-date").textContent = snap.dateStr;
+      document.getElementById("mob-clock").textContent = snap.clockHms;
+      document.getElementById("mob-modality-pill").textContent = snap.modalityLabel;
+
+      const sel = document.getElementById("mob-vehicle-select");
+      if (!selectedInterno && snap.cards.length > 0) {
+        selectedInterno = String(snap.cards[0].vehicle.interno);
+      }
+
+      const currentOptions = snap.cards
+        .map(
+          (c) =>
+            `<option value="${c.vehicle.interno}" ${
+              String(c.vehicle.interno) === String(selectedInterno) ? "selected" : ""
+            }>Interno #${c.vehicle.interno} (${c.vehicle.placa}) — Tarjeta ${c.cardId}</option>`
+        )
+        .join("");
+      if (sel.innerHTML !== currentOptions) sel.innerHTML = currentOptions;
+
+      const card =
+        snap.cards.find((c) => String(c.vehicle.interno) === String(selectedInterno)) || snap.cards[0];
+      if (!card) return;
+
+      const minNow = snap.secNow / 60;
+      const nextTrip = card.trips.find((t) => t.startMin >= minNow - 2);
+      const activeTrip = card.trips.find((t) => minNow >= t.startMin && minNow < t.endMin);
+
+      const nextBox = document.getElementById("mob-next-turn");
+      if (activeTrip) {
+        const rem = Math.max(0, Math.ceil(activeTrip.endMin - minNow));
+        nextBox.innerHTML = `
+          <div class="bg-gradient-to-br from-emerald-900/80 to-slate-900 border-2 border-emerald-400/60 rounded-3xl p-4 shadow-xl">
+            <div class="flex justify-between items-center">
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950">EN RUTA AHORA</span>
+              <span class="text-xs font-bold text-emerald-200">Vuelta ${activeTrip.tripNumber}/${card.trips.length}</span>
+            </div>
+            <div class="text-2xl font-black text-white mt-2">${activeTrip.route}</div>
+            <div class="text-xs text-slate-300 mt-1">Salida ${activeTrip.startHm} · Llegada estimada <strong>${activeTrip.endHm}</strong> (faltan ${rem} min)</div>
+          </div>
+        `;
+      } else if (nextTrip) {
+        const waitMin = Math.max(0, Math.ceil(nextTrip.startMin - minNow));
+        nextBox.innerHTML = `
+          <div class="bg-gradient-to-br from-blue-950 to-slate-900 border-2 border-blue-500/60 rounded-3xl p-4 shadow-xl">
+            <div class="flex justify-between items-center">
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-200">PRÓXIMA SALIDA · TARJETA ${card.cardId}</span>
+              <span class="mono text-sm font-black text-amber-300">En ${waitMin} min</span>
+            </div>
+            <div class="flex items-baseline justify-between mt-2">
+              <div class="text-2xl font-black" style="color:${nextTrip.color}">${nextTrip.route}</div>
+              <div class="mono text-3xl font-black text-white">${nextTrip.startHm}</div>
+            </div>
+            <div class="text-xs text-slate-400 mt-1">${card.vehicle.conductor}</div>
+          </div>
+        `;
+      } else {
+        nextBox.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm font-bold text-emerald-400">
+            ✔ Todos los recorridos de hoy han finalizado
+          </div>
+        `;
+      }
+
+      // Lista de todas las vueltas con puntos de control desplegados
+      document.getElementById("mob-trips-list").innerHTML = card.trips
+        .map((t) => {
+          const done = minNow >= t.endMin;
+          const running = minNow >= t.startMin && minNow < t.endMin;
+          const cps = (t.checkpoints || [])
+            .map((cp) => `<span class="px-2 py-0.5 rounded bg-slate-950 text-[10px] text-slate-300">${cp.label}: <strong>${cp.hm}</strong></span>`)
+            .join("");
+          return `
+          <div class="p-3.5 rounded-2xl border ${
+            running
+              ? "bg-emerald-950/40 border-emerald-500/60"
+              : done
+              ? "bg-slate-950/40 border-slate-800 opacity-55"
+              : "bg-slate-950/80 border-slate-800"
+          }">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-full bg-slate-800 text-xs font-black flex items-center justify-center text-white">${t.tripNumber}</span>
+                <div>
+                  <div class="font-black text-sm" style="color:${t.color}">${t.route}</div>
+                  <div class="text-[11px] text-slate-400">Duración: ${t.duration} min · Fin: ${t.endHm}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="mono text-lg font-black text-white">${t.startHm}</div>
+                <div class="text-[10px] font-bold ${running ? "text-emerald-400" : done ? "text-slate-500" : "text-blue-400"}">
+                  ${running ? "RODANDO" : done ? "CUMPLIDA" : t.startAmPm}
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80">
+              ${cps}
+            </div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    window.AlfaWhatsAppTV.subscribeLiveSnapshot(() => renderMobile());
+    renderMobile();
+    setInterval(renderMobile, 1000);
+  </script>
+</body>
+</html>

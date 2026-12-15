@@ -1,0 +1,11 @@
+node_modules/
+wa_bridge/node_modules/
+wa_bridge/auth_session/
+wa_bridge/.wwebjs_auth/
+wa_bridge/.wwebjs_cache/
+cloud_data/
+*.log
+*.bak*
+*.apk
+.DS_Store
+Thumbs.db

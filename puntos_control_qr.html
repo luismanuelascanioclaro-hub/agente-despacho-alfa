@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR de Puntos de Control - Alfa Transportes S.A.</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; background: #e2e8f0; color: #0f172a; }
+    .bar { background: #0f172a; color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .bar h1 { font-size: 16px; margin: 0; flex: 1 1 300px; }
+    .bar button, .bar select { padding: 8px 14px; border-radius: 8px; border: 0; font-weight: bold; cursor: pointer; }
+    .bar button { background: #10b981; color: #fff; }
+    .info { max-width: 900px; margin: 14px auto; padding: 0 16px; font-size: 13px; line-height: 1.5; }
+    .info code { background: #fff; padding: 1px 6px; border-radius: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88mm, 1fr)); gap: 10mm; padding: 10px 16px 30px; max-width: 1000px; margin: 0 auto; }
+    .card { background: #fff; border: 2px solid #0f172a; border-radius: 10px; padding: 8mm; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+    .route { display: inline-block; color: #fff; font-weight: 900; font-size: 15px; padding: 3px 12px; border-radius: 99px; }
+    .label { font-size: 22px; font-weight: 900; margin: 8px 0 6px; }
+    .sub { font-size: 11px; color: #475569; margin-top: 6px; }
+    .how { font-size: 12px; font-weight: bold; margin-top: 6px; }
+    @media print {
+      body { background: #fff; }
+      .bar, .info { display: none !important; }
+      .grid { grid-template-columns: repeat(2, 1fr); gap: 8mm; padding: 0; max-width: none; }
+      .card { border-width: 1.5px; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1>QR de Puntos de Control · Imprimir, plastificar y pegar en cada punto</h1>
+    <label>Modalidad
+      <select id="mod" onchange="render()">
+        <option value="DIRECTOS">Directos</option>
+        <option value="AGUAS_CLARAS">Aguas Claras</option>
+        <option value="TODAS">Todas</option>
+      </select>
+    </label>
+    <label>
+      <input type="checkbox" id="terminal" onchange="render()"> Incluir salida/retorno de terminal
+    </label>
+    <button onclick="window.print()">🖨 Imprimir hoja</button>
+  </div>
+
+  <div class="info" id="info"></div>
+  <div class="grid" id="grid"></div>
+
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/fleet_data.js"></script>
+  <script src="js/master_schedules.js"></script>
+  <script src="js/control_engine.js"></script>
+  <script>
+    function render() {
+      const mod = document.getElementById("mod").value;
+      const withTerminal = document.getElementById("terminal").checked;
+      const cfg = AlfaControl.getCfg();
+      const mods = mod === "TODAS" ? ["DIRECTOS", "AGUAS_CLARAS"] : [mod];
+      const seen = new Set();
+      let html = "";
+      let count = 0;
+
+      mods.forEach((m) => {
+        (window.ALFA_ROUTES_CONFIG[m] || []).forEach((rc) => {
+          if (seen.has(rc.id)) return; // Nueva España y Hatillo se comparten entre modalidades
+          seen.add(rc.id);
+          const cps = rc.checkpoints || [];
+          cps.forEach((cp, idx) => {
+            const isTerminal = idx === 0 || idx === cps.length - 1;
+            if (isTerminal && !withTerminal) return;
+            count++;
+            const payload = AlfaControl.pointPayload(rc.code, idx);
+            html += `
+              <div class="card">
+                <span class="route" style="background:${rc.color}">${rc.name.replace(" (Inactiva)", "")}</span>
+                <div class="label">${cp.label}</div>
+                ${AlfaControl.qrSvg(payload, 52)}
+                <div class="how">📱 Escanee al pasar por este punto</div>
+                <div class="sub">Punto ${idx + 1} de ${cps.length} · código ${rc.code}-${idx}</div>
+              </div>`;
+          });
+        });
+      });
+
+      document.getElementById("grid").innerHTML = html;
+      document.getElementById("info").innerHTML = cfg.baseUrl
+        ? `✔ Cada QR abre la app del conductor en <code>${cfg.baseUrl}</code> con la cámara normal del celular. (${count} puntos)`
+        : `ℹ Estos QR contienen un código de texto (<code>ALFA|P|ruta|punto</code>). El conductor debe abrir la app y usar el botón <b>Escanear</b>. Si publica la app en internet y escribe su dirección en
+           <b>Control de Caídos → URL de la app</b>, el QR se vuelve un enlace y basta la cámara normal del celular. (${count} puntos)`;
+    }
+    render();
+  </script>
+</body>
+</html>

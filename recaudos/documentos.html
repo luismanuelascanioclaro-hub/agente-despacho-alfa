@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestión Documental - Alfa Transportes</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="assets/icon-512.png" />
+  <link rel="stylesheet" href="css/main.css" />
+  
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <script src="js/db.js"></script>
+  
+  <style>
+    /* Estilos base para la interfaz de Gestión Documental */
+    body { background: var(--bg-main); color: var(--text-primary); font-family: 'Inter', sans-serif; display: flex; flex-direction: column; height: 100vh; overflow: hidden; margin: 0; }
+    
+    .navbar { background: var(--bg-secondary); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); z-index: 100; flex-shrink: 0; }
+    
+    .doc-layout { display: flex; flex: 1; overflow: hidden; }
+    
+    .doc-sidebar { width: 280px; background: var(--bg-card); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+    .doc-menu-btn { padding: 15px 20px; text-align: left; background: none; border: none; color: var(--text-secondary); cursor: pointer; border-bottom: 1px solid var(--border); font-weight: 500; font-size: 0.9rem; transition: 0.2s; }
+    .doc-menu-btn:hover { background: rgba(255,255,255,0.05); color: var(--gold); }
+    .doc-menu-btn.active { border-left: 4px solid var(--gold); background: rgba(212,175,55,0.1); color: var(--gold); font-weight: bold; }
+    
+    .doc-form-panel { width: 350px; background: var(--bg-secondary); border-right: 1px solid var(--border); padding: 20px; overflow-y: auto; }
+    .doc-form-group { margin-bottom: 15px; }
+    .doc-form-group label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 5px; }
+    .doc-form-group input, .doc-form-group select, .doc-form-group textarea { width: 100%; padding: 8px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 4px; color: white; font-family: inherit; }
+    .doc-form-group input:focus, .doc-form-group select:focus, .doc-form-group textarea:focus { border-color: var(--gold); outline: none; }
+    
+    .doc-preview-panel { flex: 1; padding: 30px; overflow-y: auto; background: #2a2d35; display: flex; justify-content: center; align-items: flex-start; }
+    
+    /* Documento Físico (Vista Previa) */
+    .hoja-papel { 
+        background: white; 
+        color: black; 
+        width: 21cm; 
+        min-height: 29.7cm; 
+        padding: 2.5cm 3cm; 
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5); 
+        position: relative; 
+        box-sizing: border-box;
+        font-family: 'Arial', sans-serif;
+        line-height: 1.5;
+        font-size: 11pt;
+    }
+    
+    .hoja-header { display: flex; align-items: center; border-bottom: 2px solid #D4AF37; padding-bottom: 10px; margin-bottom: 30px; }
+    .hoja-header img { height: 60px; margin-right: 20px; }
+    .hoja-header-text { flex: 1; text-align: right; }
+    .hoja-header-text h1 { margin: 0; font-size: 14pt; color: #333; font-weight: bold; }
+    .hoja-header-text p { margin: 0; font-size: 8pt; color: #666; }
+    
+    .hoja-footer { position: absolute; bottom: 1cm; left: 3cm; right: 3cm; border-top: 1px solid #ccc; padding-top: 10px; text-align: center; font-size: 8pt; color: #666; }
+    
+    .firma-block { margin-top: 50px; text-align: left; }
+    .firma-line { border-top: 1px solid black; width: 250px; margin-bottom: 5px; margin-top: 60px; }
+    .firma-img { height: 60px; margin-bottom: -60px; display: block; position: relative; z-index: 10; opacity: 0.8; }
+    
+    /* Impresión */
+    @media print {
+        body { background: white; }
+        .navbar, .doc-sidebar, .doc-form-panel { display: none !important; }
+        .doc-preview-panel { padding: 0; background: white; display: block; }
+        .hoja-papel { box-shadow: none; width: auto; min-height: auto; padding: 2cm; margin: 0; }
+        @page { size: letter; margin: 0; }
+    }
+    
+    /* Autocomplete Dropdown */
+    .autocomplete-items { position: absolute; border: 1px solid var(--border); border-bottom: none; border-top: none; z-index: 99; top: 100%; left: 0; right: 0; max-height: 150px; overflow-y: auto; background: var(--bg-card); }
+    .autocomplete-items div { padding: 10px; cursor: pointer; border-bottom: 1px solid var(--border); }
+    .autocomplete-items div:hover { background-color: var(--gold); color: black; }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div style="display:flex; align-items:center; gap:10px;">
+        <img src="assets/icon-512.png" alt="Logo" style="height:30px;" />
+        <span style="font-weight:700; color:var(--gold); letter-spacing:1px; font-size:1.1rem;">GESTIÓN DOCUMENTAL</span>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button onclick="window.close()" class="btn btn-secondary" style="padding:6px 12px; font-size:0.75rem;">CERRAR</button>
+    </div>
+  </nav>
+
+  <div class="doc-layout">
+    <!-- Menú de Documentos -->
+    <div class="doc-sidebar" id="doc-menu">
+        <div style="padding: 15px; font-size: 0.7rem; color: var(--gold); font-weight: bold; text-transform: uppercase;">Tipo de Documento</div>
+        <button class="doc-menu-btn active" onclick="seleccionarDocumento('pazysalvo')">Paz y Salvo</button>
+        <button class="doc-menu-btn" onclick="seleccionarDocumento('oficio')">Oficio General</button>
+        <button class="doc-menu-btn" onclick="seleccionarDocumento('circular')">Circular Informativa</button>
+        <button class="doc-menu-btn" onclick="seleccionarDocumento('cesion')">Derecho de Cesión</button>
+        <button class="doc-menu-btn" onclick="seleccionarDocumento('certificado')">Certificado Laboral/Afiliación</button>
+        
+        <div style="padding: 15px; font-size: 0.7rem; color: var(--gold); font-weight: bold; text-transform: uppercase; margin-top: 20px;">Historial</div>
+        <button class="doc-menu-btn" onclick="seleccionarDocumento('historial')" style="display:flex; justify-content:space-between;">
+            Ver Documentos Emitidos <span>🗂️</span>
+        </button>
+    </div>
+
+    <!-- Panel de Formulario Dinámico -->
+    <div class="doc-form-panel" id="form-panel">
+        <h3 id="form-title" style="margin-bottom: 20px; color: var(--gold); border-bottom: 1px solid var(--border); padding-bottom: 10px;">Cargando...</h3>
+        <div id="form-fields"></div>
+        <button id="btn-generar" class="btn btn-primary" style="width: 100%; margin-top: 20px; font-weight: bold; font-size: 1rem; display:none;" onclick="imprimirYGuardar()">🖨️ IMPRIMIR Y GUARDAR</button>
+    </div>
+
+    <!-- Panel de Vista Previa -->
+    <div class="doc-preview-panel" id="preview-panel">
+        <div class="hoja-papel" id="hoja-impresion">
+            <!-- Header Fijo -->
+            <div class="hoja-header" style="flex-direction: column; text-align: center; border-bottom: none; margin-bottom: 20px;">
+                <h1 style="margin: 0; font-size: 16pt; color: #000; font-weight: bold; letter-spacing: 1px;">ALFA TRANSPORTES S.A.</h1>
+                <p style="margin: 5px 0 0 0; font-size: 9pt; color: #000;">Resolución de Habilitación No. 028 de 2018 NIT. 901.142.486-3</p>
+            </div>
+
+            <!-- Contenido Dinámico -->
+            <div id="hoja-cuerpo">
+                Selecciona un documento para visualizarlo.
+            </div>
+
+            <!-- Footer Fijo -->
+            <div class="hoja-footer" style="border-top: none; padding-top: 0; color: #000; font-size: 9pt;">
+                Calle 7a No. 57-65 barrio el Líbano – Teléfono 311465 7149 – alfatransporte2026@gmail.com
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <script src="js/documentos.js"></script>
+</body>
+</html>

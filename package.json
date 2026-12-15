@@ -1,0 +1,12 @@
+{
+  "name": "agente-despacho-alfa",
+  "version": "1.0.0",
+  "description": "Agente Inteligente de Auto-Despacho, Pantalla TV, GPS en Vivo y Sistema de Recaudos Alfa Transportes S.A. (Ocaña)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
