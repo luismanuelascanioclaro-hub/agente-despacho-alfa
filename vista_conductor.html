@@ -3,7 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>Tarjeta Móvil del Conductor - Alfa Transportes S.A.</title>
+  <title>App Conductor - Alfa Transportes S.A.</title>
+  <link rel="manifest" href="/manifest_conductor.json">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/png" href="/recaudos/assets/icon-512.png">
+  <link rel="apple-touch-icon" href="/recaudos/assets/icon-512.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap');
@@ -16,34 +20,94 @@
     .mono { font-family: 'JetBrains Mono', monospace; }
   </style>
 </head>
-<body class="min-h-screen pb-10">
+<body class="min-h-screen pb-12">
 
-  <div class="max-w-md mx-auto px-4 pt-5 space-y-4">
-    <!-- Encabezado Móvil -->
+  <!-- PANTALLA 1: LOGIN DEL CONDUCTOR (Usuario = N° Interno, Clave = N° Interno) -->
+  <div id="driver-login-view" class="min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-sm w-full bg-slate-900 border-2 border-slate-700 rounded-3xl p-6 shadow-2xl space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center font-black text-white text-2xl shadow-lg">
+          ALFA
+        </div>
+        <h1 class="text-xl font-black text-white">App Oficial del Conductor</h1>
+        <p class="text-xs text-slate-400">Alfa Transportes S.A. · Ocaña</p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-300 mb-1">Número Interno (Usuario)</label>
+          <input id="login-interno" type="number" inputmode="numeric" placeholder="Ej: 502 o 601"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-base font-black text-white text-center focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-300 mb-1">Clave (Su mismo N° Interno)</label>
+          <input id="login-pass" type="password" inputmode="numeric" placeholder="Ej: 502 o 601"
+                 onkeydown="if(event.key==='Enter') handleDriverLogin()"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-4 py-3 text-base font-black text-white text-center focus:outline-none focus:border-emerald-400" />
+        </div>
+        <button onclick="handleDriverLogin()"
+                class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-lg transition">
+          🔑 INGRESAR A MI TARJETA
+        </button>
+      </div>
+
+      <div id="pwa-install-banner" class="hidden pt-2 border-t border-slate-800">
+        <button onclick="triggerPwaInstall()"
+                class="w-full py-2.5 rounded-2xl bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 border border-blue-500/40 font-extrabold text-xs">
+          📲 Instalar App en mi Celular
+        </button>
+      </div>
+
+      <p class="text-[11px] text-slate-500 text-center">
+        Microbuses <b>500</b>: consulta de viajes.<br>Automóviles <b>600</b>: tarjetas + intercambio de viajes y rutas.
+      </p>
+    </div>
+  </div>
+
+  <!-- PANTALLA 2: TABLERO DEL CONDUCTOR -->
+  <div id="driver-app-view" class="hidden max-w-md mx-auto px-4 pt-4 space-y-4">
+    <!-- Encabezado -->
     <div class="bg-gradient-to-r from-blue-900 via-slate-900 to-emerald-950 border border-slate-700 rounded-3xl p-4 shadow-xl">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-2">
         <div>
           <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">ALFA TRANSPORTES S.A.</div>
-          <h1 class="text-lg font-black text-white">Tarjeta Digital del Conductor</h1>
+          <h1 id="mob-veh-title" class="text-lg font-black text-white">Vehículo #---</h1>
+          <div id="mob-veh-sub" class="text-[11px] text-slate-300">---</div>
         </div>
         <div class="text-right">
           <div id="mob-date" class="text-[10px] font-bold text-slate-300">----</div>
           <div id="mob-clock" class="mono text-base font-black text-white">00:00:00</div>
+          <button onclick="driverLogout()" class="mt-1 px-2.5 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
+            Salir
+          </button>
         </div>
       </div>
 
-      <div class="mt-3 pt-3 border-t border-white/10">
-        <label class="block text-[11px] font-bold uppercase text-slate-300 mb-1">Seleccione su Número Interno:</label>
-        <select id="mob-vehicle-select" onchange="onSelectInterno(this.value)"
-                class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold text-white">
-        </select>
+      <div id="pwa-install-pill" class="hidden mt-3 pt-2.5 border-t border-white/10">
+        <button onclick="triggerPwaInstall()"
+                class="w-full py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 font-extrabold text-xs">
+          📲 Instalar App en Pantalla de Inicio
+        </button>
       </div>
     </div>
 
-    <!-- Próximo Turno del Conductor -->
+    <!-- Próximo Turno -->
     <div id="mob-next-turn"></div>
 
-    <!-- Lista Completa de Recorridos del Día -->
+    <!-- Panel de Intercambio de Viajes y Rutas (EXCLUSIVO AUTOMÓVILES 600) -->
+    <div id="auto600-controls" class="hidden bg-slate-900/95 border border-amber-500/40 rounded-3xl p-4 space-y-3 shadow-lg">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-black uppercase text-amber-300">🚘 Modo Automóvil (600) · Intercambio</h2>
+          <p class="text-[11px] text-slate-400">Puedes cambiar la ruta o intercambiar el orden de tus viajes.</p>
+        </div>
+        <button onclick="resetAuto600Card()" class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-[10px] font-bold border border-slate-700">
+          ↺ Restaurar
+        </button>
+      </div>
+    </div>
+
+    <!-- Lista de Viajes del Día -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-lg">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-sm font-black uppercase text-white">Mis Salidas de Hoy</h2>
@@ -58,8 +122,158 @@
   <script src="js/scheduler_engine.js"></script>
   <script src="js/whatsapp_tv_sync.js"></script>
   <script>
-    const params = new URLSearchParams(window.location.search);
-    let selectedInterno = params.get("interno") || "";
+    const SESSION_KEY = "alfa_driver_session_v1";
+    const AUTO_600_ROUTES = [
+      "Ruta 01: Ag. Claras Centro CTVO",
+      "Ruta 02: Directo Centro CTVO",
+      "Ruta 03: Llano Centro CTVO",
+      "Ruta 04: Marabel CTVO",
+      "Ruta 05: Perla Centro CTVO",
+      "Ruta 06: Directo Agua Virgen CTVO",
+      "Ruta 07: Marabel Agua Virgen CTVO",
+      "Ruta 08: Banco Bogotá - Cementerio - Santa Clara",
+      "Ruta 09: Banco Bogotá - Ciudadela - Cristo Rey",
+      "Ruta 10: Banco Bogotá - Directo - La Perla",
+      "Ruta 11: Banco Bogotá - Directo - Santa Clara",
+      "Ruta 12: Santa Clara - Cristo Rey - Banco Bogotá",
+      "Ruta 13: Santa Clara - Directo - Banco Bogotá",
+      "Ruta 14: Santa Clara - Lago - Torcoroma",
+      "Ruta 15: Santa Clara - Marabel - Banco Bogotá",
+      "Ruta 16: Santa Clara - Llano - Villanueva"
+    ];
+
+    let currentInterno = localStorage.getItem(SESSION_KEY) || "";
+    let deferredInstallPrompt = null;
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw_conductor.js").catch(() => {});
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById("pwa-install-banner")?.classList.remove("hidden");
+      document.getElementById("pwa-install-pill")?.classList.remove("hidden");
+    });
+
+    function triggerPwaInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; });
+      } else {
+        alert("En tu celular: abre el menú del navegador (⋮ o Compartir) y selecciona 'Agregar a pantalla de inicio' o 'Instalar aplicación'.");
+      }
+    }
+
+    function handleDriverLogin() {
+      const interno = (document.getElementById("login-interno").value || "").trim();
+      const pass = (document.getElementById("login-pass").value || "").trim();
+      if (!interno || !pass) {
+        return alert("Ingresa tu número interno y clave.");
+      }
+      if (interno !== pass) {
+        return alert("Clave incorrecta. Tu clave es tu mismo número interno (ej: " + interno + ").");
+      }
+      const num = parseInt(interno, 10);
+      if (isNaN(num) || num < 501 || num > 699) {
+        return alert("Número interno inválido. Debe ser de Microbús (501-599) o Automóvil (601-699).");
+      }
+      currentInterno = String(num);
+      localStorage.setItem(SESSION_KEY, currentInterno);
+      showDriverApp();
+    }
+
+    function driverLogout() {
+      localStorage.removeItem(SESSION_KEY);
+      currentInterno = "";
+      document.getElementById("driver-app-view").classList.add("hidden");
+      document.getElementById("driver-login-view").classList.remove("hidden");
+    }
+
+    function showDriverApp() {
+      document.getElementById("driver-login-view").classList.add("hidden");
+      document.getElementById("driver-app-view").classList.remove("hidden");
+      renderMobile();
+    }
+
+    function isAuto600(interno) {
+      const n = parseInt(interno, 10);
+      return !isNaN(n) && n >= 600 && n <= 699;
+    }
+
+    function getAuto600StorageKey(dateStr, interno) {
+      return "alfa_auto600_card_" + dateStr + "_" + interno;
+    }
+
+    function buildDefaultAuto600Card(interno, dateStr) {
+      const baseTimes = [
+        { s: 360, e: 398, r: AUTO_600_ROUTES[0] },
+        { s: 440, e: 478, r: AUTO_600_ROUTES[1] },
+        { s: 520, e: 558, r: AUTO_600_ROUTES[2] },
+        { s: 600, e: 638, r: AUTO_600_ROUTES[3] },
+        { s: 720, e: 758, r: AUTO_600_ROUTES[4] },
+        { s: 840, e: 878, r: AUTO_600_ROUTES[10] }
+      ];
+      const fmt = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      return {
+        cardId: "AUTO-" + interno,
+        vehicle: { interno: String(interno), placa: "AUTO-" + interno, conductor: "Conductor #" + interno },
+        trips: baseTimes.map((t, idx) => ({
+          tripNumber: idx + 1,
+          route: t.r,
+          startMin: t.s,
+          endMin: t.e,
+          startHm: fmt(t.s),
+          endHm: fmt(t.e),
+          startAmPm: t.s < 720 ? "AM" : "PM",
+          duration: t.e - t.s,
+          color: "#fbbf24",
+          checkpoints: []
+        }))
+      };
+    }
+
+    function getAuto600Card(interno, dateStr) {
+      const key = getAuto600StorageKey(dateStr, interno);
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      const def = buildDefaultAuto600Card(interno, dateStr);
+      try { localStorage.setItem(key, JSON.stringify(def)); } catch (e) {}
+      return def;
+    }
+
+    function saveAuto600Card(interno, dateStr, card) {
+      try { localStorage.setItem(getAuto600StorageKey(dateStr, interno), JSON.stringify(card)); } catch (e) {}
+    }
+
+    function changeAuto600Route(tripIdx, newRoute) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const card = getAuto600Card(currentInterno, dateStr);
+      if (card.trips[tripIdx]) {
+        card.trips[tripIdx].route = newRoute;
+        saveAuto600Card(currentInterno, dateStr, card);
+        renderMobile();
+      }
+    }
+
+    function swapAuto600Trips(idxA, idxB) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const card = getAuto600Card(currentInterno, dateStr);
+      if (!card.trips[idxA] || !card.trips[idxB]) return;
+      const tmpRoute = card.trips[idxA].route;
+      card.trips[idxA].route = card.trips[idxB].route;
+      card.trips[idxB].route = tmpRoute;
+      saveAuto600Card(currentInterno, dateStr, card);
+      renderMobile();
+    }
+
+    function resetAuto600Card() {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      localStorage.removeItem(getAuto600StorageKey(dateStr, currentInterno));
+      renderMobile();
+    }
 
     function getActiveSnapshot() {
       const snap = window.AlfaWhatsAppTV.readLiveSnapshot();
@@ -83,41 +297,42 @@
       };
     }
 
-    function onSelectInterno(val) {
-      selectedInterno = val;
-      renderMobile();
-    }
-
     function renderMobile() {
+      if (!currentInterno) return;
       const snap = getActiveSnapshot();
-      document.getElementById("mob-date").textContent = snap.dateStr;
-      document.getElementById("mob-clock").textContent = snap.clockHms;
-      document.getElementById("mob-modality-pill").textContent = snap.modalityLabel;
+      const now = new Date();
+      const dateStr = snap.dateStr || now.toISOString().slice(0, 10);
+      const minNow = (now.getHours() * 60) + now.getMinutes() + (now.getSeconds() / 60);
 
-      const sel = document.getElementById("mob-vehicle-select");
-      if (!selectedInterno && snap.cards.length > 0) {
-        selectedInterno = String(snap.cards[0].vehicle.interno);
+      document.getElementById("mob-date").textContent = dateStr;
+      document.getElementById("mob-clock").textContent = now.toTimeString().slice(0, 8);
+
+      const is600 = isAuto600(currentInterno);
+      document.getElementById("auto600-controls").classList.toggle("hidden", !is600);
+
+      let card = null;
+      if (is600) {
+        card = getAuto600Card(currentInterno, dateStr);
+        document.getElementById("mob-veh-title").textContent = "🚘 Automóvil #" + currentInterno;
+        document.getElementById("mob-veh-sub").textContent = "Tarjeta " + card.cardId + " · Intercambio habilitado";
+        document.getElementById("mob-modality-pill").textContent = "AUTOMÓVILES 600";
+      } else {
+        card = snap.cards.find((c) => String(c.vehicle.interno) === String(currentInterno));
+        document.getElementById("mob-veh-title").textContent = "🚌 Microbús #" + currentInterno;
+        document.getElementById("mob-veh-sub").textContent = card ? ("Placa " + card.vehicle.placa + " · Tarjeta " + card.cardId) : "Sin tarjeta asignada hoy";
+        document.getElementById("mob-modality-pill").textContent = snap.modalityLabel || "MICROBUSES 500";
       }
 
-      const currentOptions = snap.cards
-        .map(
-          (c) =>
-            `<option value="${c.vehicle.interno}" ${
-              String(c.vehicle.interno) === String(selectedInterno) ? "selected" : ""
-            }>Interno #${c.vehicle.interno} (${c.vehicle.placa}) — Tarjeta ${c.cardId}</option>`
-        )
-        .join("");
-      if (sel.innerHTML !== currentOptions) sel.innerHTML = currentOptions;
+      const nextBox = document.getElementById("mob-next-turn");
+      if (!card || !card.trips || !card.trips.length) {
+        nextBox.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm text-slate-400">No hay viajes programados para el interno #' + currentInterno + ' hoy.</div>';
+        document.getElementById("mob-trips-list").innerHTML = "";
+        return;
+      }
 
-      const card =
-        snap.cards.find((c) => String(c.vehicle.interno) === String(selectedInterno)) || snap.cards[0];
-      if (!card) return;
-
-      const minNow = snap.secNow / 60;
       const nextTrip = card.trips.find((t) => t.startMin >= minNow - 2);
       const activeTrip = card.trips.find((t) => minNow >= t.startMin && minNow < t.endMin);
 
-      const nextBox = document.getElementById("mob-next-turn");
       if (activeTrip) {
         const rem = Math.max(0, Math.ceil(activeTrip.endMin - minNow));
         nextBox.innerHTML = `
@@ -126,54 +341,53 @@
               <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950">EN RUTA AHORA</span>
               <span class="text-xs font-bold text-emerald-200">Vuelta ${activeTrip.tripNumber}/${card.trips.length}</span>
             </div>
-            <div class="text-2xl font-black text-white mt-2">${activeTrip.route}</div>
-            <div class="text-xs text-slate-300 mt-1">Salida ${activeTrip.startHm} · Llegada estimada <strong>${activeTrip.endHm}</strong> (faltan ${rem} min)</div>
-          </div>
-        `;
+            <div class="text-xl font-black text-white mt-2">${activeTrip.route}</div>
+            <div class="text-xs text-slate-300 mt-1">Salida ${activeTrip.startHm} · Llegada est. <strong>${activeTrip.endHm}</strong> (${rem} min)</div>
+          </div>`;
       } else if (nextTrip) {
         const waitMin = Math.max(0, Math.ceil(nextTrip.startMin - minNow));
         nextBox.innerHTML = `
           <div class="bg-gradient-to-br from-blue-950 to-slate-900 border-2 border-blue-500/60 rounded-3xl p-4 shadow-xl">
             <div class="flex justify-between items-center">
-              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-200">PRÓXIMA SALIDA · TARJETA ${card.cardId}</span>
+              <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-blue-500/30 text-blue-200">PRÓXIMA SALIDA · ${card.cardId}</span>
               <span class="mono text-sm font-black text-amber-300">En ${waitMin} min</span>
             </div>
-            <div class="flex items-baseline justify-between mt-2">
-              <div class="text-2xl font-black" style="color:${nextTrip.color}">${nextTrip.route}</div>
-              <div class="mono text-3xl font-black text-white">${nextTrip.startHm}</div>
+            <div class="flex items-baseline justify-between mt-2 gap-2">
+              <div class="text-lg font-black" style="color:${nextTrip.color || '#38bdf8'}">${nextTrip.route}</div>
+              <div class="mono text-2xl font-black text-white">${nextTrip.startHm}</div>
             </div>
-            <div class="text-xs text-slate-400 mt-1">${card.vehicle.conductor}</div>
-          </div>
-        `;
+          </div>`;
       } else {
-        nextBox.innerHTML = `
-          <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm font-bold text-emerald-400">
-            ✔ Todos los recorridos de hoy han finalizado
-          </div>
-        `;
+        nextBox.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm font-bold text-emerald-400">✔ Todos los recorridos de hoy han finalizado</div>';
       }
 
-      // Lista de todas las vueltas con puntos de control desplegados
       document.getElementById("mob-trips-list").innerHTML = card.trips
-        .map((t) => {
+        .map((t, idx) => {
           const done = minNow >= t.endMin;
           const running = minNow >= t.startMin && minNow < t.endMin;
           const cps = (t.checkpoints || [])
             .map((cp) => `<span class="px-2 py-0.5 rounded bg-slate-950 text-[10px] text-slate-300">${cp.label}: <strong>${cp.hm}</strong></span>`)
             .join("");
+
+          const autoControls = is600 ? `
+            <div class="mt-2.5 pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+              <select onchange="changeAuto600Route(${idx}, this.value)"
+                      class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-2 py-1.5 text-[11px] font-bold text-amber-200">
+                ${AUTO_600_ROUTES.map(r => `<option value="${r}" ${r === t.route ? 'selected' : ''}>${r}</option>`).join('')}
+              </select>
+              ${idx > 0 ? `<button onclick="swapAuto600Trips(${idx}, ${idx - 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200" title="Intercambiar con anterior">⬆️</button>` : ''}
+              ${idx < card.trips.length - 1 ? `<button onclick="swapAuto600Trips(${idx}, ${idx + 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200" title="Intercambiar con siguiente">⬇️</button>` : ''}
+            </div>` : '';
+
           return `
           <div class="p-3.5 rounded-2xl border ${
-            running
-              ? "bg-emerald-950/40 border-emerald-500/60"
-              : done
-              ? "bg-slate-950/40 border-slate-800 opacity-55"
-              : "bg-slate-950/80 border-slate-800"
+            running ? "bg-emerald-950/40 border-emerald-500/60" : done ? "bg-slate-950/40 border-slate-800 opacity-55" : "bg-slate-950/80 border-slate-800"
           }">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
                 <span class="w-6 h-6 rounded-full bg-slate-800 text-xs font-black flex items-center justify-center text-white">${t.tripNumber}</span>
                 <div>
-                  <div class="font-black text-sm" style="color:${t.color}">${t.route}</div>
+                  <div class="font-black text-sm" style="color:${t.color || '#38bdf8'}">${t.route}</div>
                   <div class="text-[11px] text-slate-400">Duración: ${t.duration} min · Fin: ${t.endHm}</div>
                 </div>
               </div>
@@ -184,16 +398,17 @@
                 </div>
               </div>
             </div>
-            <div class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80">
-              ${cps}
-            </div>
+            ${cps ? `<div class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80">${cps}</div>` : ''}
+            ${autoControls}
           </div>`;
         })
         .join("");
     }
 
     window.AlfaWhatsAppTV.subscribeLiveSnapshot(() => renderMobile());
-    renderMobile();
+    if (currentInterno) {
+      showDriverApp();
+    }
     setInterval(renderMobile, 1000);
   </script>
 </body>

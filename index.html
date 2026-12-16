@@ -103,6 +103,12 @@
             📺 Pantalla TV Sala
           </button>
 
+          <button onclick="openInstallDriverAppModal()"
+                  class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border border-emerald-400/40 flex items-center gap-1.5 transition"
+                  title="Descargar o Instalar App del Conductor en Celular">
+            📲 Descargar App Conductor
+          </button>
+
           <button onclick="AlfaApp.openDriverMobileView()"
                   class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-400/30 flex items-center gap-1.5 transition"
                   title="Abrir Vista Móvil Digital del Conductor">
@@ -282,5 +288,46 @@
   <script src="js/whatsapp_tv_sync.js"></script>
   <script src="js/gps_tracker.js"></script>
   <script src="js/app.js"></script>
+
+  <!-- Modal Descargar / Instalar App Conductor -->
+  <div id="install-driver-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-emerald-500/60 rounded-3xl max-w-md w-full p-6 text-slate-100 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-emerald-400">📲 App Móvil del Conductor</h3>
+        <button onclick="document.getElementById('install-driver-modal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Cada conductor ingresa con su <b>Número Interno</b> como usuario y su <b>Número Interno</b> como clave (ej: <code>502</code> / <code>502</code> o <code>601</code> / <code>601</code>).
+      </p>
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs space-y-1.5">
+        <div>🚌 <b>Microbuses (500):</b> Ven todos sus viajes, horarios y puntos de control.</div>
+        <div>🚘 <b>Automóviles (600):</b> Ven sus tarjetas y pueden intercambiar viajes y rutas.</div>
+      </div>
+      <div class="flex flex-col gap-2">
+        <a href="./vista_conductor.html" target="_blank" rel="noopener"
+           class="w-full text-center py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-lg">
+          🚀 Abrir e Instalar App Conductor
+        </a>
+        <button onclick="copyDriverAppUrl()"
+                class="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700">
+          📋 Copiar Enlace para Enviar por WhatsApp
+        </button>
+      </div>
+      <p class="text-[11px] text-slate-400 text-center">
+        En el celular: abre el enlace y toca <b>"Instalar aplicación"</b> o <b>"Agregar a pantalla de inicio"</b>.
+      </p>
+    </div>
+  </div>
+  <script>
+    function openInstallDriverAppModal() {
+      document.getElementById('install-driver-modal').classList.remove('hidden');
+    }
+    function copyDriverAppUrl() {
+      const url = window.location.origin + '/vista_conductor.html';
+      if (navigator.clipboard) navigator.clipboard.writeText(url);
+      alert('Enlace copiado: ' + url);
+    }
+  </script>
+
 </body>
 </html>
