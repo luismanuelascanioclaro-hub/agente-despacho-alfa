@@ -168,6 +168,9 @@
         <button data-tab-btn="gps" onclick="AlfaApp.switchTab('gps')">
           <span>🗺️ 8. Mapa GPS en Vivo</span>
         </button>
+        <button data-tab-btn="freetrips" onclick="AlfaApp.switchTab('freetrips'); renderAdminFreeTripsPanel();">
+          <span>🔄 Viajes Libres (500)</span>
+        </button>
         <button data-tab-btn="recaudos" onclick="AlfaApp.switchTab('recaudos')">
           <span>💰 9. Recaudos</span>
         </button>
@@ -243,6 +246,20 @@
         </div>
       </section>
 
+      <!-- Pestaña Viajes Libres y Reasignación (Microbuses 500) -->
+      <section data-tab-panel="freetrips" class="hidden space-y-4">
+        <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-black text-emerald-400">🔄 Centro de Viajes Libres y Reasignación (Microbuses 500)</h3>
+              <p class="text-xs text-slate-400">Aquí aparecen los viajes deshabilitados por taller/motivo y las solicitudes de conductores. Solo se asignan a microbuses con horario libre compatible.</p>
+            </div>
+            <button onclick="renderAdminFreeTripsPanel()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">🔄 Actualizar Pool</button>
+          </div>
+          <div id="admin-freetrips-list" class="space-y-3"></div>
+        </div>
+      </section>
+
       <!-- Pestaña 9: Sistema de Recaudos Alfa (Integrado) -->
       <section data-tab-panel="recaudos" class="hidden space-y-3">
         <div class="bg-slate-800/70 border border-emerald-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -286,6 +303,7 @@
   <script src="js/qr_scanner.js"></script>
   <script src="js/tirilla_printer.js"></script>
   <script src="js/whatsapp_tv_sync.js"></script>
+  <script src="js/free_trips_pool.js"></script>
   <script src="js/gps_tracker.js"></script>
   <script src="js/app.js"></script>
 
@@ -329,5 +347,72 @@
     }
   </script>
 
+
+  <script>
+    async function renderAdminFreeTripsPanel() {
+      const box = document.getElementById("admin-freetrips-list");
+      if (!box || !window.AlfaFreeTripsPool) return;
+      const snap = window.AlfaWhatsAppTV ? window.AlfaWhatsAppTV.readLiveSnapshot() : null;
+      const dateStr = (snap && snap.dateStr) || window.AlfaFreeTripsPool.getTodayStr();
+      const pool = await window.AlfaFreeTripsPool.loadPool(dateStr);
+      const items = Object.values(pool || {}).sort((a, b) => (a.trip?.startMin || 0) - (b.trip?.startMin || 0));
+
+      if (!items.length) {
+        box.innerHTML = '<div class="text-sm text-slate-400 text-center py-8">No hay viajes libres cedidos hoy.</div>';
+        return;
+      }
+
+      const cards = (snap && snap.cards) || [];
+      box.innerHTML = items.map((it) => {
+        const compatible = cards.filter((c) => {
+          const n = parseInt(c.vehicle.interno, 10);
+          if (isNaN(n) || n >= 600 || String(c.vehicle.interno) === String(it.fromInterno)) return false;
+          const merged = window.AlfaFreeTripsPool.applyPoolToVehicleTrips(c.vehicle.interno, c.trips, pool);
+          return window.AlfaFreeTripsPool.canVehicleTakeTrip(merged, it).ok;
+        });
+
+        const statusBadge = it.status === "ASIGNADO"
+          ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">✅ Asignado a #${it.assignedTo}</span>`
+          : (it.status === "SOLICITADO"
+              ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-black">🙋 Solicitado por #${it.requestedBy}</span>`
+              : `<span class="px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-black">🟢 LIBRE</span>`);
+
+        const assignControls = it.status !== "ASIGNADO" ? `
+          <div class="flex flex-wrap items-center gap-2 mt-2">
+            ${it.status === "SOLICITADO" ? `<button onclick="adminAssignFreeTrip('${it.id}', '${it.requestedBy}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">✅ Aprobar a #${it.requestedBy}</button>` : ''}
+            <select id="assign-sel-${it.id}" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-bold">
+              <option value="">-- Elegir Microbús Compatible (${compatible.length}) --</option>
+              ${compatible.map(c => `<option value="${c.vehicle.interno}">Microbús #${c.vehicle.interno} (${c.vehicle.placa})</option>`).join('')}
+            </select>
+            <button onclick="adminAssignFreeTrip('${it.id}', document.getElementById('assign-sel-${it.id}').value)" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black">Asignar</button>
+          </div>` : '';
+
+        return `
+          <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-sm font-black text-white">${it.trip.startHm} – ${it.trip.endHm} · ${it.trip.route}</div>
+              ${statusBadge}
+            </div>
+            <div class="text-xs text-slate-400">Cedido por: <b>Microbús #${it.fromInterno}</b> (Tarjeta ${it.fromCardId || ''}) · Motivo: <b>${it.reason}</b></div>
+            ${assignControls}
+          </div>`;
+      }).join("");
+    }
+
+    async function adminAssignFreeTrip(poolId, targetInterno) {
+      if (!targetInterno) return alert("Selecciona un microbús compatible.");
+      const snap = window.AlfaWhatsAppTV ? window.AlfaWhatsAppTV.readLiveSnapshot() : null;
+      const dateStr = (snap && snap.dateStr) || window.AlfaFreeTripsPool.getTodayStr();
+      const pool = await window.AlfaFreeTripsPool.loadPool(dateStr);
+      const it = pool[poolId];
+      if (!it) return;
+      it.status = "ASIGNADO";
+      it.assignedTo = String(targetInterno);
+      it.assignedAt = Date.now();
+      await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, it);
+      renderAdminFreeTripsPanel();
+      alert("✅ Viaje reasignado al Microbús #" + targetInterno + ". Su lista se actualizará en orden cronológico.");
+    }
+  </script>
 </body>
 </html>

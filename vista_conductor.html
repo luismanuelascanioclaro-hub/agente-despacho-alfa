@@ -107,6 +107,18 @@
       </div>
     </div>
 
+    <!-- Viajes Libres Disponibles para Solicitar (EXCLUSIVO MICROBUSES 500) -->
+    <div id="micro500-free-pool" class="hidden bg-slate-900/95 border border-emerald-500/40 rounded-3xl p-4 space-y-2.5 shadow-lg">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-black uppercase text-emerald-300">🟢 Viajes Libres Disponibles (500)</h2>
+          <p class="text-[11px] text-slate-400">Puedes solicitar viajes cedidos si tu horario está libre.</p>
+        </div>
+        <button onclick="refreshPoolNow()" class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-[10px] font-bold border border-slate-700">🔄</button>
+      </div>
+      <div id="micro500-free-pool-list" class="space-y-2"></div>
+    </div>
+
     <!-- Lista de Viajes del Día -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 shadow-lg">
       <div class="flex items-center justify-between mb-3">
@@ -121,6 +133,7 @@
   <script src="js/master_schedules.js"></script>
   <script src="js/scheduler_engine.js"></script>
   <script src="js/whatsapp_tv_sync.js"></script>
+  <script src="js/free_trips_pool.js"></script>
   <script>
     const SESSION_KEY = "alfa_driver_session_v1";
     const AUTO_600_ROUTES = [
@@ -144,6 +157,7 @@
 
     let currentInterno = localStorage.getItem(SESSION_KEY) || "";
     let deferredInstallPrompt = null;
+    let currentPoolMap = {};
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw_conductor.js").catch(() => {});
@@ -168,12 +182,8 @@
     function handleDriverLogin() {
       const interno = (document.getElementById("login-interno").value || "").trim();
       const pass = (document.getElementById("login-pass").value || "").trim();
-      if (!interno || !pass) {
-        return alert("Ingresa tu número interno y clave.");
-      }
-      if (interno !== pass) {
-        return alert("Clave incorrecta. Tu clave es tu mismo número interno (ej: " + interno + ").");
-      }
+      if (!interno || !pass) return alert("Ingresa tu número interno y clave.");
+      if (interno !== pass) return alert("Clave incorrecta. Tu clave es tu mismo número interno (ej: " + interno + ").");
       const num = parseInt(interno, 10);
       if (isNaN(num) || num < 501 || num > 699) {
         return alert("Número interno inválido. Debe ser de Microbús (501-599) o Automóvil (601-699).");
@@ -190,10 +200,17 @@
       document.getElementById("driver-login-view").classList.remove("hidden");
     }
 
+    async function refreshPoolNow() {
+      const snap = getActiveSnapshot();
+      const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
+      currentPoolMap = await window.AlfaFreeTripsPool.loadPool(dateStr);
+      renderMobile();
+    }
+
     function showDriverApp() {
       document.getElementById("driver-login-view").classList.add("hidden");
       document.getElementById("driver-app-view").classList.remove("hidden");
-      renderMobile();
+      refreshPoolNow();
     }
 
     function isAuto600(interno) {
@@ -205,7 +222,7 @@
       return "alfa_auto600_card_" + dateStr + "_" + interno;
     }
 
-    function buildDefaultAuto600Card(interno, dateStr) {
+    function buildDefaultAuto600Card(interno) {
       const baseTimes = [
         { s: 360, e: 398, r: AUTO_600_ROUTES[0] },
         { s: 440, e: 478, r: AUTO_600_ROUTES[1] },
@@ -239,7 +256,7 @@
         const raw = localStorage.getItem(key);
         if (raw) return JSON.parse(raw);
       } catch (e) {}
-      const def = buildDefaultAuto600Card(interno, dateStr);
+      const def = buildDefaultAuto600Card(interno);
       try { localStorage.setItem(key, JSON.stringify(def)); } catch (e) {}
       return def;
     }
@@ -273,6 +290,60 @@
       const dateStr = new Date().toISOString().slice(0, 10);
       localStorage.removeItem(getAuto600StorageKey(dateStr, currentInterno));
       renderMobile();
+    }
+
+    async function cedeMicro500Trip(tripIdx) {
+      const snap = getActiveSnapshot();
+      const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
+      const baseCard = snap.cards.find((c) => String(c.vehicle.interno) === String(currentInterno));
+      if (!baseCard) return;
+      const mergedTrips = window.AlfaFreeTripsPool.applyPoolToVehicleTrips(currentInterno, baseCard.trips, currentPoolMap);
+      const t = mergedTrips[tripIdx];
+      if (!t || t._ceded) return;
+
+      const reason = prompt("Motivo para deshabilitar y liberar este viaje (" + t.startHm + " " + t.route + "):", "Taller Mecánico");
+      if (reason === null) return;
+
+      const poolId = window.AlfaFreeTripsPool.makeTripKey(currentInterno, t);
+      const item = {
+        id: poolId,
+        dateStr,
+        fromInterno: String(currentInterno),
+        fromCardId: baseCard.cardId,
+        reason: reason.trim() || "Taller Mecánico",
+        status: "LIBRE",
+        requestedBy: null,
+        assignedTo: null,
+        createdAt: Date.now(),
+        trip: {
+          route: t.route,
+          routeCode: t.routeCode || "99",
+          startMin: t.startMin,
+          endMin: t.endMin,
+          startHm: t.startHm,
+          endHm: t.endHm,
+          startAmPm: t.startAmPm,
+          duration: t.duration,
+          color: t.color || "#38bdf8",
+          checkpoints: t.checkpoints || []
+        }
+      };
+      await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, item);
+      await refreshPoolNow();
+      alert("✅ Viaje liberado al Administrador (" + t.startHm + " - " + t.route + ").");
+    }
+
+    async function requestFreeTrip500(poolId) {
+      const item = currentPoolMap[poolId];
+      if (!item) return;
+      const snap = getActiveSnapshot();
+      const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
+      item.status = "SOLICITADO";
+      item.requestedBy = String(currentInterno);
+      item.requestedAt = Date.now();
+      await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, item);
+      await refreshPoolNow();
+      alert("🙋 Solicitud enviada al Administrador para el viaje " + item.trip.startHm + " (" + item.trip.route + ").");
     }
 
     function getActiveSnapshot() {
@@ -309,29 +380,61 @@
 
       const is600 = isAuto600(currentInterno);
       document.getElementById("auto600-controls").classList.toggle("hidden", !is600);
+      document.getElementById("micro500-free-pool").classList.toggle("hidden", is600);
 
       let card = null;
+      let tripsToShow = [];
       if (is600) {
         card = getAuto600Card(currentInterno, dateStr);
+        tripsToShow = card.trips || [];
         document.getElementById("mob-veh-title").textContent = "🚘 Automóvil #" + currentInterno;
         document.getElementById("mob-veh-sub").textContent = "Tarjeta " + card.cardId + " · Intercambio habilitado";
         document.getElementById("mob-modality-pill").textContent = "AUTOMÓVILES 600";
       } else {
         card = snap.cards.find((c) => String(c.vehicle.interno) === String(currentInterno));
+        tripsToShow = card ? window.AlfaFreeTripsPool.applyPoolToVehicleTrips(currentInterno, card.trips, currentPoolMap) : [];
         document.getElementById("mob-veh-title").textContent = "🚌 Microbús #" + currentInterno;
         document.getElementById("mob-veh-sub").textContent = card ? ("Placa " + card.vehicle.placa + " · Tarjeta " + card.cardId) : "Sin tarjeta asignada hoy";
         document.getElementById("mob-modality-pill").textContent = snap.modalityLabel || "MICROBUSES 500";
+
+        // Renderizar Viajes Libres Disponibles para Microbuses 500
+        const freeItems = Object.values(currentPoolMap || {}).filter(
+          (it) => it && it.trip && String(it.fromInterno) !== String(currentInterno) && (it.status === "LIBRE" || it.status === "SOLICITADO")
+        );
+        const freeListEl = document.getElementById("micro500-free-pool-list");
+        if (freeItems.length === 0) {
+          freeListEl.innerHTML = '<div class="text-xs text-slate-500 text-center py-2">No hay viajes libres en este momento.</div>';
+        } else {
+          freeListEl.innerHTML = freeItems.map((it) => {
+            const check = window.AlfaFreeTripsPool.canVehicleTakeTrip(tripsToShow, it);
+            const alreadyMine = it.status === "SOLICITADO" && String(it.requestedBy) === String(currentInterno);
+            const btnHtml = alreadyMine
+              ? '<span class="px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-300 text-[10px] font-bold">⏳ Solicitado (esperando Admin)</span>'
+              : (check.ok
+                  ? `<button onclick="requestFreeTrip500('${it.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black">🙋 Solicitar Viaje</button>`
+                  : `<span class="text-[10px] text-rose-400 font-bold">⛔ ${check.reason}</span>`);
+            return `
+              <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-black text-white">${it.trip.startHm} ➔ ${it.trip.route}</div>
+                  <div class="text-[10px] text-slate-400">De # ${it.fromInterno} (${it.reason}) · Fin ${it.trip.endHm}</div>
+                </div>
+                <div>${btnHtml}</div>
+              </div>`;
+          }).join("");
+        }
       }
 
       const nextBox = document.getElementById("mob-next-turn");
-      if (!card || !card.trips || !card.trips.length) {
+      if (!card || !tripsToShow.length) {
         nextBox.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm text-slate-400">No hay viajes programados para el interno #' + currentInterno + ' hoy.</div>';
         document.getElementById("mob-trips-list").innerHTML = "";
         return;
       }
 
-      const nextTrip = card.trips.find((t) => t.startMin >= minNow - 2);
-      const activeTrip = card.trips.find((t) => minNow >= t.startMin && minNow < t.endMin);
+      const activeTripsOnly = tripsToShow.filter((t) => !t._ceded);
+      const nextTrip = activeTripsOnly.find((t) => t.startMin >= minNow - 2);
+      const activeTrip = activeTripsOnly.find((t) => minNow >= t.startMin && minNow < t.endMin);
 
       if (activeTrip) {
         const rem = Math.max(0, Math.ceil(activeTrip.endMin - minNow));
@@ -339,7 +442,7 @@
           <div class="bg-gradient-to-br from-emerald-900/80 to-slate-900 border-2 border-emerald-400/60 rounded-3xl p-4 shadow-xl">
             <div class="flex justify-between items-center">
               <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950">EN RUTA AHORA</span>
-              <span class="text-xs font-bold text-emerald-200">Vuelta ${activeTrip.tripNumber}/${card.trips.length}</span>
+              <span class="text-xs font-bold text-emerald-200">Vuelta ${activeTrip.tripNumber}/${tripsToShow.length}</span>
             </div>
             <div class="text-xl font-black text-white mt-2">${activeTrip.route}</div>
             <div class="text-xs text-slate-300 mt-1">Salida ${activeTrip.startHm} · Llegada est. <strong>${activeTrip.endHm}</strong> (${rem} min)</div>
@@ -361,10 +464,10 @@
         nextBox.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 text-center text-sm font-bold text-emerald-400">✔ Todos los recorridos de hoy han finalizado</div>';
       }
 
-      document.getElementById("mob-trips-list").innerHTML = card.trips
+      document.getElementById("mob-trips-list").innerHTML = tripsToShow
         .map((t, idx) => {
           const done = minNow >= t.endMin;
-          const running = minNow >= t.startMin && minNow < t.endMin;
+          const running = !t._ceded && minNow >= t.startMin && minNow < t.endMin;
           const cps = (t.checkpoints || [])
             .map((cp) => `<span class="px-2 py-0.5 rounded bg-slate-950 text-[10px] text-slate-300">${cp.label}: <strong>${cp.hm}</strong></span>`)
             .join("");
@@ -375,31 +478,43 @@
                       class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-2 py-1.5 text-[11px] font-bold text-amber-200">
                 ${AUTO_600_ROUTES.map(r => `<option value="${r}" ${r === t.route ? 'selected' : ''}>${r}</option>`).join('')}
               </select>
-              ${idx > 0 ? `<button onclick="swapAuto600Trips(${idx}, ${idx - 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200" title="Intercambiar con anterior">⬆️</button>` : ''}
-              ${idx < card.trips.length - 1 ? `<button onclick="swapAuto600Trips(${idx}, ${idx + 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200" title="Intercambiar con siguiente">⬇️</button>` : ''}
+              ${idx > 0 ? `<button onclick="swapAuto600Trips(${idx}, ${idx - 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200">⬆️</button>` : ''}
+              ${idx < tripsToShow.length - 1 ? `<button onclick="swapAuto600Trips(${idx}, ${idx + 1})" class="px-2 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-200">⬇️</button>` : ''}
             </div>` : '';
+
+          const microControls = (!is600 && !t._ceded && !done) ? `
+            <div class="mt-2 pt-2 border-t border-slate-800 flex justify-end">
+              <button onclick="cedeMicro500Trip(${idx})" class="px-2.5 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/40 text-[10px] font-extrabold">
+                🔧 Ceder / Deshabilitar por Taller
+              </button>
+            </div>` : '';
+
+          const badgeExtra = t._ceded
+            ? `<span class="ml-1.5 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">CEDIDO (${t._cededReason})${t._assignedTo ? ' ➔ #' + t._assignedTo : ' · LIBRE'}</span>`
+            : (t._reassignedFrom ? `<span class="ml-1.5 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">✨ Reasignado de #${t._reassignedFrom}</span>` : '');
 
           return `
           <div class="p-3.5 rounded-2xl border ${
-            running ? "bg-emerald-950/40 border-emerald-500/60" : done ? "bg-slate-950/40 border-slate-800 opacity-55" : "bg-slate-950/80 border-slate-800"
+            t._ceded ? "bg-slate-950/30 border-rose-900/50 opacity-55" : running ? "bg-emerald-950/40 border-emerald-500/60" : done ? "bg-slate-950/40 border-slate-800 opacity-55" : "bg-slate-950/80 border-slate-800"
           }">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
                 <span class="w-6 h-6 rounded-full bg-slate-800 text-xs font-black flex items-center justify-center text-white">${t.tripNumber}</span>
                 <div>
-                  <div class="font-black text-sm" style="color:${t.color || '#38bdf8'}">${t.route}</div>
+                  <div class="font-black text-sm" style="color:${t.color || '#38bdf8'}">${t.route} ${badgeExtra}</div>
                   <div class="text-[11px] text-slate-400">Duración: ${t.duration} min · Fin: ${t.endHm}</div>
                 </div>
               </div>
               <div class="text-right">
                 <div class="mono text-lg font-black text-white">${t.startHm}</div>
                 <div class="text-[10px] font-bold ${running ? "text-emerald-400" : done ? "text-slate-500" : "text-blue-400"}">
-                  ${running ? "RODANDO" : done ? "CUMPLIDA" : t.startAmPm}
+                  ${t._ceded ? "CEDIDO" : running ? "RODANDO" : done ? "CUMPLIDA" : t.startAmPm}
                 </div>
               </div>
             </div>
             ${cps ? `<div class="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-slate-800/80">${cps}</div>` : ''}
             ${autoControls}
+            ${microControls}
           </div>`;
         })
         .join("");
@@ -410,6 +525,7 @@
       showDriverApp();
     }
     setInterval(renderMobile, 1000);
+    setInterval(() => { if (currentInterno && !isAuto600(currentInterno)) refreshPoolNow(); }, 4000);
   </script>
 </body>
 </html>
