@@ -64,6 +64,25 @@
     </div>
   </div>
 
+  <!-- BLOQUEO POR GPS OBLIGATORIO -->
+  <div id="gps-lock-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-5">
+    <div class="max-w-sm w-full bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+      <div class="text-4xl">📍</div>
+      <h2 class="text-lg font-black text-rose-400">GPS Obligatorio Desactivado</h2>
+      <p id="gps-lock-msg" class="text-xs text-slate-300 leading-relaxed">
+        Para usar la App del Conductor de Alfa Transportes es obligatorio tener el <b>GPS / Ubicación del celular activado</b>.
+      </p>
+      <button onclick="requestMandatoryGPS()"
+              class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-lg">
+        📡 Activar / Reintentar GPS
+      </button>
+      <button onclick="driverLogout()"
+              class="w-full py-2 rounded-2xl bg-slate-800 text-slate-300 font-bold text-xs">
+        Cerrar Sesión
+      </button>
+    </div>
+  </div>
+
   <!-- PANTALLA 2: TABLERO DEL CONDUCTOR -->
   <div id="driver-app-view" class="hidden max-w-md mx-auto px-4 pt-4 space-y-4">
     <!-- Encabezado -->
@@ -94,15 +113,21 @@
     <!-- Próximo Turno -->
     <div id="mob-next-turn"></div>
 
-    <!-- Panel de Intercambio de Viajes y Rutas (EXCLUSIVO AUTOMÓVILES 600) -->
+    <!-- Panel de Intercambio y Adición de Viajes (EXCLUSIVO AUTOMÓVILES 600) -->
     <div id="auto600-controls" class="hidden bg-slate-900/95 border border-amber-500/40 rounded-3xl p-4 space-y-3 shadow-lg">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-xs font-black uppercase text-amber-300">🚘 Modo Automóvil (600) · Intercambio</h2>
-          <p class="text-[11px] text-slate-400">Puedes cambiar la ruta o intercambiar el orden de tus viajes.</p>
+          <h2 class="text-xs font-black uppercase text-amber-300">🚘 Modo Automóvil (600) · Rutas y Viajes</h2>
+          <p class="text-[11px] text-slate-400">Cambia rutas, intercambia viajes o agrega un recorrido al final.</p>
         </div>
         <button onclick="resetAuto600Card()" class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-[10px] font-bold border border-slate-700">
           ↺ Restaurar
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+        <select id="auto600-add-route" class="flex-1 min-w-[180px] bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white"></select>
+        <button onclick="addAuto600TripAtEnd()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">
+          ➕ Agregar al Final
         </button>
       </div>
     </div>
@@ -210,6 +235,11 @@
     function showDriverApp() {
       document.getElementById("driver-login-view").classList.add("hidden");
       document.getElementById("driver-app-view").classList.remove("hidden");
+      const addSel = document.getElementById("auto600-add-route");
+      if (addSel && !addSel.options.length) {
+        addSel.innerHTML = AUTO_600_ROUTES.map(r => '<option value="' + r + '">' + r + '</option>').join('');
+      }
+      requestMandatoryGPS();
       refreshPoolNow();
     }
 
@@ -284,6 +314,73 @@
       card.trips[idxB].route = tmpRoute;
       saveAuto600Card(currentInterno, dateStr, card);
       renderMobile();
+    }
+
+    function addAuto600TripAtEnd() {
+      const sel = document.getElementById("auto600-add-route");
+      const route = (sel && sel.value) || AUTO_600_ROUTES[0];
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const card = getAuto600Card(currentInterno, dateStr);
+      const last = card.trips[card.trips.length - 1];
+      const startMin = last ? (Number(last.endMin) + 10) : 360;
+      const dur = 38;
+      const endMin = startMin + dur;
+      const fmt = (m) => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      card.trips.push({
+        tripNumber: card.trips.length + 1,
+        route,
+        startMin,
+        endMin,
+        startHm: fmt(startMin),
+        endHm: fmt(endMin),
+        startAmPm: (startMin % 1440) < 720 ? "AM" : "PM",
+        duration: dur,
+        color: "#fbbf24",
+        checkpoints: []
+      });
+      saveAuto600Card(currentInterno, dateStr, card);
+      renderMobile();
+    }
+
+    let _gpsWatchId = null;
+    function requestMandatoryGPS() {
+      const overlay = document.getElementById("gps-lock-overlay");
+      const msgEl = document.getElementById("gps-lock-msg");
+      if (!navigator.geolocation) {
+        if (overlay) overlay.classList.remove("hidden");
+        if (msgEl) msgEl.textContent = "Este navegador no soporta GPS/Geolocalización.";
+        return;
+      }
+      if (_gpsWatchId !== null) {
+        try { navigator.geolocation.clearWatch(_gpsWatchId); } catch (e) {}
+      }
+      _gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (overlay) overlay.classList.add("hidden");
+          if (currentInterno && window.location && /^https?:$/i.test(window.location.protocol)) {
+            fetch("/api/rtdb/flota_gps/" + encodeURIComponent(currentInterno) + ".json", {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                interno: String(currentInterno),
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                speed: Math.round((pos.coords.speed || 0) * 3.6),
+                accuracy: Math.round(pos.coords.accuracy || 0),
+                ts: Date.now(),
+                source: "APP_CONDUCTOR"
+              })
+            }).catch(() => {});
+          }
+        },
+        (err) => {
+          if (overlay) overlay.classList.remove("hidden");
+          if (msgEl) {
+            msgEl.innerHTML = "Para usar la App del Conductor es obligatorio activar el <b>GPS del celular</b> (" + (err.message || "Permiso denegado / Ubicación apagada") + ").";
+          }
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
+      );
     }
 
     function resetAuto600Card() {
@@ -524,7 +621,14 @@
     if (currentInterno) {
       showDriverApp();
     }
-    setInterval(renderMobile, 1000);
+    setInterval(() => {
+      if (document.activeElement && document.activeElement.tagName === 'SELECT') {
+        const clk = document.getElementById('mob-clock');
+        if (clk) clk.textContent = new Date().toTimeString().slice(0, 8);
+        return;
+      }
+      renderMobile();
+    }, 1000);
     setInterval(() => { if (currentInterno && !isAuto600(currentInterno)) refreshPoolNow(); }, 4000);
   </script>
 </body>

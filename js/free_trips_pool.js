@@ -76,11 +76,58 @@
     return { ok: true, reason: "Horario compatible" };
   }
 
+
+  // Busca si un microbús tiene hueco libre O cuál es su viaje más cercano en tiempo que puede cambiarse sin afectar otros viajes
+  function findNearestSwappableTrip(candidateTrips, freeTripItem) {
+    const direct = canVehicleTakeTrip(candidateTrips, freeTripItem);
+    if (direct.ok) {
+      return { ok: true, mode: "FREE_SLOT", diffMin: 0, swapTrip: null, label: "✅ Hueco libre (sin quitar viajes)" };
+    }
+    const s = Number(freeTripItem.trip.startMin);
+    const e = Number(freeTripItem.trip.endMin);
+    const minNow = new Date().getHours() * 60 + new Date().getMinutes();
+    if (s < minNow - 5) return { ok: false, reason: "Hora ya pasó" };
+
+    // Evaluar cada viaje futuro del candidato para ver si reemplazándolo por el viaje libre NO se cruza con los demás
+    const candidates = [];
+    for (const t of (candidateTrips || [])) {
+      if (t._ceded) continue;
+      if (Number(t.startMin) < minNow - 5) continue;
+      const others = (candidateTrips || []).filter((o) => o !== t && !o._ceded);
+      let conflict = false;
+      for (const o of others) {
+        if (!(e + 2 <= o.startMin || s >= o.endMin + 2)) {
+          conflict = true;
+          break;
+        }
+      }
+      if (!conflict) {
+        const diff = Math.abs(Number(t.startMin) - s);
+        candidates.push({
+          ok: true,
+          mode: "SWAP_NEAREST",
+          diffMin: diff,
+          swapTrip: t,
+          label: "🔄 Cambia su " + t.startHm + " (" + t.route + ", diff " + diff + " min)"
+        });
+      }
+    }
+    if (!candidates.length) return { ok: false, reason: "Afecta otros viajes" };
+    candidates.sort((a, b) => a.diffMin - b.diffMin);
+    return candidates[0];
+  }
+
   // Aplica viajes cedidos y reasignados a la lista de viajes de un vehículo, manteniendo orden cronológico
   function applyPoolToVehicleTrips(interno, baseTrips, poolMap) {
     const myInt = String(interno);
     const items = Object.values(poolMap || {});
     const cededKeys = new Set();
+    const swappedOutKeys = new Set();
+    items.forEach((it) => {
+      if (it && it.status === "ASIGNADO" && String(it.assignedTo) === myInt && it.swappedOutPoolId) {
+        swappedOutKeys.add(it.swappedOutPoolId);
+      }
+    });
     const cededInfo = {};
 
     items.forEach((it) => {
@@ -94,6 +141,7 @@
     const result = [];
     (baseTrips || []).forEach((t) => {
       const k = makeTripKey(myInt, t);
+      if (swappedOutKeys.has(k)) return;
       if (cededKeys.has(k)) {
         const info = cededInfo[k];
         result.push({
@@ -134,6 +182,7 @@
     loadPool,
     savePoolItem,
     canVehicleTakeTrip,
+    findNearestSwappableTrip,
     applyPoolToVehicleTrips
   };
 })();

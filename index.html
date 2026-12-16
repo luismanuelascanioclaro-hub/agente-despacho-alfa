@@ -349,11 +349,26 @@
 
 
   <script>
+    function _getActiveCardsFallback() {
+      const snap = window.AlfaWhatsAppTV ? window.AlfaWhatsAppTV.readLiveSnapshot() : null;
+      if (snap && snap.cards && snap.cards.length) return snap;
+      if (window.AlfaSchedulerEngine && window.ALFA_FLEET_DEFAULT) {
+        const plan = window.AlfaSchedulerEngine.buildDailyPlan({
+          modality: "DIRECTOS",
+          shiftType: "LV",
+          activeVehicles: window.ALFA_FLEET_DEFAULT,
+          enabledRoutes: ["DIRECTO UFPS", "ERMITA", "NUEVA ESPAÑA", "HATILLO", "CIRCUNVALAR UFPS"]
+        });
+        return { dateStr: window.AlfaFreeTripsPool.getTodayStr(), cards: plan.cards || [] };
+      }
+      return { dateStr: window.AlfaFreeTripsPool.getTodayStr(), cards: [] };
+    }
+
     async function renderAdminFreeTripsPanel() {
       const box = document.getElementById("admin-freetrips-list");
       if (!box || !window.AlfaFreeTripsPool) return;
-      const snap = window.AlfaWhatsAppTV ? window.AlfaWhatsAppTV.readLiveSnapshot() : null;
-      const dateStr = (snap && snap.dateStr) || window.AlfaFreeTripsPool.getTodayStr();
+      const snap = _getActiveCardsFallback();
+      const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
       const pool = await window.AlfaFreeTripsPool.loadPool(dateStr);
       const items = Object.values(pool || {}).sort((a, b) => (a.trip?.startMin || 0) - (b.trip?.startMin || 0));
 
@@ -362,14 +377,23 @@
         return;
       }
 
-      const cards = (snap && snap.cards) || [];
+      const cards = snap.cards || [];
+      window._adminFreeMatches = {};
+
       box.innerHTML = items.map((it) => {
-        const compatible = cards.filter((c) => {
+        const matches = [];
+        cards.forEach((c) => {
           const n = parseInt(c.vehicle.interno, 10);
-          if (isNaN(n) || n >= 600 || String(c.vehicle.interno) === String(it.fromInterno)) return false;
+          if (isNaN(n) || n >= 600 || String(c.vehicle.interno) === String(it.fromInterno)) return;
           const merged = window.AlfaFreeTripsPool.applyPoolToVehicleTrips(c.vehicle.interno, c.trips, pool);
-          return window.AlfaFreeTripsPool.canVehicleTakeTrip(merged, it).ok;
+          const res = window.AlfaFreeTripsPool.findNearestSwappableTrip(merged, it);
+          if (res.ok) {
+            matches.push({ card: c, res });
+          }
         });
+        // Ordenar por menor diferencia de horario primero
+        matches.sort((a, b) => a.res.diffMin - b.res.diffMin);
+        window._adminFreeMatches[it.id] = matches;
 
         const statusBadge = it.status === "ASIGNADO"
           ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-black">✅ Asignado a #${it.assignedTo}</span>`
@@ -380,11 +404,11 @@
         const assignControls = it.status !== "ASIGNADO" ? `
           <div class="flex flex-wrap items-center gap-2 mt-2">
             ${it.status === "SOLICITADO" ? `<button onclick="adminAssignFreeTrip('${it.id}', '${it.requestedBy}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">✅ Aprobar a #${it.requestedBy}</button>` : ''}
-            <select id="assign-sel-${it.id}" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-bold">
-              <option value="">-- Elegir Microbús Compatible (${compatible.length}) --</option>
-              ${compatible.map(c => `<option value="${c.vehicle.interno}">Microbús #${c.vehicle.interno} (${c.vehicle.placa})</option>`).join('')}
+            <select id="assign-sel-${it.id}" class="flex-1 min-w-[260px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white font-bold">
+              <option value="">-- Elegir Microbús Cercano / Compatible (${matches.length}) --</option>
+              ${matches.map(m => `<option value="${m.card.vehicle.interno}">Microbús #${m.card.vehicle.interno} (${m.card.vehicle.placa}) · ${m.res.label}</option>`).join('')}
             </select>
-            <button onclick="adminAssignFreeTrip('${it.id}', document.getElementById('assign-sel-${it.id}').value)" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black">Asignar</button>
+            <button onclick="adminAssignFreeTrip('${it.id}', document.getElementById('assign-sel-${it.id}').value)" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black">Asignar / Cambiar</button>
           </div>` : '';
 
         return `
@@ -400,18 +424,26 @@
     }
 
     async function adminAssignFreeTrip(poolId, targetInterno) {
-      if (!targetInterno) return alert("Selecciona un microbús compatible.");
-      const snap = window.AlfaWhatsAppTV ? window.AlfaWhatsAppTV.readLiveSnapshot() : null;
-      const dateStr = (snap && snap.dateStr) || window.AlfaFreeTripsPool.getTodayStr();
+      if (!targetInterno) return alert("Selecciona un microbús de la lista.");
+      const snap = _getActiveCardsFallback();
+      const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
       const pool = await window.AlfaFreeTripsPool.loadPool(dateStr);
       const it = pool[poolId];
       if (!it) return;
+
+      const match = (window._adminFreeMatches && window._adminFreeMatches[poolId] || []).find(
+        (m) => String(m.card.vehicle.interno) === String(targetInterno)
+      );
+
       it.status = "ASIGNADO";
       it.assignedTo = String(targetInterno);
       it.assignedAt = Date.now();
+      if (match && match.res && match.res.mode === "SWAP_NEAREST" && match.res.swapTrip) {
+        it.swappedOutPoolId = match.res.swapTrip._poolId || window.AlfaFreeTripsPool.makeTripKey(targetInterno, match.res.swapTrip);
+      }
       await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, it);
       renderAdminFreeTripsPanel();
-      alert("✅ Viaje reasignado al Microbús #" + targetInterno + ". Su lista se actualizará en orden cronológico.");
+      alert("✅ Viaje asignado al Microbús #" + targetInterno + (it.swappedOutPoolId ? " (se cambió por su viaje más cercano sin afectar los demás)." : "."));
     }
   </script>
 </body>
