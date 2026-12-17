@@ -419,7 +419,7 @@
       const nowTs = Date.now();
       const last = list[list.length - 1];
       // Guardar máximo 1 punto cada 15 segundos para optimizar memoria
-      if (last && (nowTs - last.ts) < 15000) return;
+      if (last && (nowTs - last.ts) < 30000) return;
       list.push({
         lat: Number(pos.coords.latitude.toFixed(6)),
         lng: Number(pos.coords.longitude.toFixed(6)),
