@@ -110,6 +110,17 @@
       </div>
     </div>
 
+    <!-- Banner FUERA DE SERVICIO (Automóviles 600) -->
+    <div id="auto600-oos-banner" class="hidden bg-gradient-to-br from-rose-950 via-red-900/90 to-slate-950 border-2 border-rose-400 rounded-3xl p-5 shadow-2xl space-y-2 text-center">
+      <div class="text-2xl font-black text-rose-300 tracking-wide">🚫 FUERA DE SERVICIO</div>
+      <p class="text-xs text-rose-100 font-semibold leading-relaxed">
+        Vehículo habilitado para transitar por diferentes vías del municipio de <b>Ocaña</b> sin cumplir rutas ni tiempos.
+      </p>
+      <div class="bg-amber-500/20 border border-amber-400/60 rounded-2xl p-2.5 text-xs font-black text-amber-200">
+        ⚠️ OBLIGATORIO: Portar tablilla visible en frente del panorámico indicando "FUERA DE SERVICIO".
+      </div>
+    </div>
+
     <!-- Próximo Turno -->
     <div id="mob-next-turn"></div>
 
@@ -122,6 +133,13 @@
         </div>
         <button onclick="resetAuto600Card()" class="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-[10px] font-bold border border-slate-700">
           ↺ Restaurar
+        </button>
+      </div>
+      <div class="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-slate-300">Estado Operativo:</span>
+        <button id="auto600-oos-btn" onclick="toggleAuto600OutOfService()"
+                class="px-3.5 py-2 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 text-rose-300 border border-rose-500/50 text-xs font-black transition">
+          🚫 Activar FUERA DE SERVICIO
         </button>
       </div>
       <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
@@ -383,6 +401,27 @@
       );
     }
 
+    function getAuto600OosKey(interno) {
+      return "alfa_auto600_oos_v1_" + String(interno);
+    }
+
+    function isAuto600OutOfService(interno) {
+      return localStorage.getItem(getAuto600OosKey(interno)) === "1";
+    }
+
+    function toggleAuto600OutOfService() {
+      const next = !isAuto600OutOfService(currentInterno);
+      localStorage.setItem(getAuto600OosKey(currentInterno), next ? "1" : "0");
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        fetch("/api/rtdb/fuera_de_servicio/" + encodeURIComponent(currentInterno) + ".json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ interno: String(currentInterno), outOfService: next, ts: Date.now() })
+        }).catch(() => {});
+      }
+      renderMobile();
+    }
+
     function resetAuto600Card() {
       const dateStr = new Date().toISOString().slice(0, 10);
       localStorage.removeItem(getAuto600StorageKey(dateStr, currentInterno));
@@ -481,12 +520,24 @@
 
       let card = null;
       let tripsToShow = [];
+      const oosActive = is600 && isAuto600OutOfService(currentInterno);
+      document.getElementById("auto600-oos-banner").classList.toggle("hidden", !oosActive);
+      const oosBtn = document.getElementById("auto600-oos-btn");
+      if (oosBtn) {
+        oosBtn.textContent = oosActive ? "✅ Volver EN SERVICIO" : "🚫 Activar FUERA DE SERVICIO";
+        oosBtn.className = oosActive
+          ? "px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition shadow"
+          : "px-3.5 py-2 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 text-rose-300 border border-rose-500/50 text-xs font-black transition";
+      }
+
       if (is600) {
         card = getAuto600Card(currentInterno, dateStr);
         tripsToShow = card.trips || [];
         document.getElementById("mob-veh-title").textContent = "🚘 Automóvil #" + currentInterno;
-        document.getElementById("mob-veh-sub").textContent = "Tarjeta " + card.cardId + " · Intercambio habilitado";
-        document.getElementById("mob-modality-pill").textContent = "AUTOMÓVILES 600";
+        document.getElementById("mob-veh-sub").textContent = oosActive
+          ? "🚫 FUERA DE SERVICIO (Portar tablilla en panorámico)"
+          : ("Tarjeta " + card.cardId + " · Intercambio habilitado");
+        document.getElementById("mob-modality-pill").textContent = oosActive ? "FUERA DE SERVICIO" : "AUTOMÓVILES 600";
       } else {
         card = snap.cards.find((c) => String(c.vehicle.interno) === String(currentInterno));
         tripsToShow = card ? window.AlfaFreeTripsPool.applyPoolToVehicleTrips(currentInterno, card.trips, currentPoolMap) : [];
