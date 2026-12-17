@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 // Servidor Cloud de Producción (Render.com) - Agente de Despacho y Recaudos Alfa Transportes S.A.
 const http = require("http");
 const fs = require("fs");
@@ -168,6 +169,26 @@ const server = http.createServer(async (req, res) => {
       sseClients: sseClients.size,
       hasLiveSnapshot: Boolean(liveSnapshot),
       timestamp: new Date().toISOString()
+    });
+  }
+
+
+  // 1b. Respaldo incremental para sincronizar Render -> Servidor Local cada minuto si hubo cambios
+  if (req.method === "GET" && pathname === "/api/cloud-backup") {
+    const payloadObj = { liveSnapshot, rtdbTree };
+    const rawStr = JSON.stringify(payloadObj);
+    const hash = crypto.createHash("sha256").update(rawStr).digest("hex").slice(0, 16);
+    const since = parsedUrl.searchParams.get("since") || "";
+    if (since && since === hash) {
+      return sendJson(res, 200, { ok: true, changed: false, hash });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      changed: true,
+      hash,
+      updatedAt: new Date().toISOString(),
+      liveSnapshot,
+      rtdbTree
     });
   }
 
