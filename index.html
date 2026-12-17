@@ -76,6 +76,36 @@
        class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-emerald-950/95 border-2 border-emerald-400 text-emerald-100 px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold">
   </div>
 
+  <!-- LOGIN ADMINISTRADOR (5036123 / 55147) -->
+  <div id="admin-login-overlay" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4">
+    <div class="max-w-sm w-full bg-slate-900 border-2 border-amber-500/60 rounded-3xl p-6 shadow-2xl space-y-4">
+      <div class="text-center space-y-1.5">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center font-black text-white text-xl shadow-lg">
+          ALFA
+        </div>
+        <h2 class="text-lg font-black text-white">Acceso Administrador</h2>
+        <p class="text-xs text-slate-400">Agente de Despacho y Control · Alfa Transportes S.A.</p>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-300 mb-1">Usuario Administrador</label>
+          <input id="admin-user-inp" type="text" placeholder="Usuario"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-4 py-2.5 text-sm font-black text-white text-center focus:outline-none focus:border-amber-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-300 mb-1">Clave</label>
+          <input id="admin-pass-inp" type="password" placeholder="Clave"
+                 onkeydown="if(event.key==='Enter') handleAdminLogin()"
+                 class="w-full bg-slate-950 border border-slate-700 rounded-2xl px-4 py-2.5 text-sm font-black text-white text-center focus:outline-none focus:border-amber-400" />
+        </div>
+        <button onclick="handleAdminLogin()"
+                class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black text-sm shadow-lg">
+          🔑 INGRESAR AL PANEL
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Interfaz Principal del Sistema -->
   <div id="app-shell" class="min-h-screen flex flex-col">
 
@@ -122,6 +152,9 @@
             💰 Sistema de Recaudos
           </a>
 
+          <button onclick="handleAdminLogout()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 transition">
+            🔒 Salir Admin
+          </button>
           <div id="header-agent-pill" onclick="AlfaApp.toggleAgentRunning()" title="Clic para activar/pausar piloto automático">
             AGENTE EN ESPERA
           </div>
@@ -257,6 +290,29 @@
             <button onclick="renderAdminFreeTripsPanel()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">🔄 Actualizar Pool</button>
           </div>
           <div id="admin-freetrips-list" class="space-y-3"></div>
+        </div>
+
+        <!-- CONTROL DE ACCESO APP CONDUCTORES (NO PAGO / SANCIÓN) -->
+        <div class="bg-slate-900 border border-rose-500/40 rounded-2xl p-5 space-y-4">
+          <div>
+            <h3 class="text-base font-black text-rose-400">🔒 Control de Acceso App Conductores (Deshabilitar por No Pago o Sanción)</h3>
+            <p class="text-xs text-slate-400">Deshabilita o habilita la App de cualquier vehículo (Microbuses 500 o Automóviles 600) en tiempo real.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input id="block-interno-inp" type="number" min="501" max="699" placeholder="N° Interno (ej: 502 o 601)"
+                   class="w-48 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-black text-white" />
+            <select id="block-reason-sel" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white">
+              <option value="No Pago">💰 No Pago</option>
+              <option value="Sanción">⚠️ Sanción</option>
+            </select>
+            <button onclick="adminSetVehicleBlock(true)" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black">
+              🚫 Deshabilitar App
+            </button>
+            <button onclick="adminSetVehicleBlock(false)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">
+              ✅ Habilitar App
+            </button>
+          </div>
+          <div id="admin-blocked-list" class="space-y-2"></div>
         </div>
       </section>
 
@@ -445,6 +501,98 @@
       renderAdminFreeTripsPanel();
       alert("✅ Viaje asignado al Microbús #" + targetInterno + (it.swappedOutPoolId ? " (se cambió por su viaje más cercano sin afectar los demás)." : "."));
     }
+  </script>
+
+  <script>
+    const ADMIN_AUTH_KEY = "alfa_admin_auth_v1";
+    const ADMIN_USER = "5036123";
+    const ADMIN_PASS = "55147";
+    const BLOCKS_LOCAL_KEY = "alfa_app_blocks_v1";
+
+    function checkAdminSession() {
+      const ok = localStorage.getItem(ADMIN_AUTH_KEY) === ADMIN_USER;
+      const ov = document.getElementById("admin-login-overlay");
+      if (ov) ov.classList.toggle("hidden", ok);
+    }
+
+    function handleAdminLogin() {
+      const u = (document.getElementById("admin-user-inp")?.value || "").trim();
+      const p = (document.getElementById("admin-pass-inp")?.value || "").trim();
+      if (u === ADMIN_USER && p === ADMIN_PASS) {
+        localStorage.setItem(ADMIN_AUTH_KEY, ADMIN_USER);
+        checkAdminSession();
+        renderAdminBlockedList();
+      } else {
+        alert("Usuario o clave de administrador incorrectos.");
+      }
+    }
+
+    function handleAdminLogout() {
+      localStorage.removeItem(ADMIN_AUTH_KEY);
+      checkAdminSession();
+    }
+
+    async function loadAppBlocksMap() {
+      let map = {};
+      try { map = JSON.parse(localStorage.getItem(BLOCKS_LOCAL_KEY) || "{}") || {}; } catch (e) {}
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          const res = await fetch("/api/rtdb/app_bloqueos.json", { cache: "no-store" });
+          if (res.ok) {
+            const remote = await res.json();
+            if (remote && typeof remote === "object") {
+              map = Object.assign({}, map, remote);
+              try { localStorage.setItem(BLOCKS_LOCAL_KEY, JSON.stringify(map)); } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }
+      return map;
+    }
+
+    async function adminSetVehicleBlock(blocked, forcedInterno) {
+      const interno = String(forcedInterno || document.getElementById("block-interno-inp")?.value || "").trim();
+      if (!interno) return alert("Ingresa el número interno del vehículo.");
+      const reason = document.getElementById("block-reason-sel")?.value || "No Pago";
+      const payload = { interno, blocked: Boolean(blocked), reason: blocked ? reason : "", updatedAt: Date.now() };
+
+      let map = {};
+      try { map = JSON.parse(localStorage.getItem(BLOCKS_LOCAL_KEY) || "{}") || {}; } catch (e) {}
+      if (blocked) map[interno] = payload;
+      else delete map[interno];
+      try { localStorage.setItem(BLOCKS_LOCAL_KEY, JSON.stringify(map)); } catch (e) {}
+
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          await fetch("/api/rtdb/app_bloqueos/" + encodeURIComponent(interno) + ".json", {
+            method: blocked ? "PUT" : "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: blocked ? JSON.stringify(payload) : undefined
+          });
+        } catch (e) {}
+      }
+      renderAdminBlockedList();
+      alert(blocked ? ("🚫 App deshabilitada para el vehículo #" + interno + " (" + reason + ").") : ("✅ App habilitada nuevamente para el vehículo #" + interno + "."));
+    }
+
+    async function renderAdminBlockedList() {
+      const box = document.getElementById("admin-blocked-list");
+      if (!box) return;
+      const map = await loadAppBlocksMap();
+      const blockedItems = Object.values(map || {}).filter((x) => x && x.blocked);
+      if (!blockedItems.length) {
+        box.innerHTML = '<div class="text-xs text-slate-500">No hay vehículos deshabilitados actualmente.</div>';
+        return;
+      }
+      box.innerHTML = blockedItems.map((b) => `
+        <div class="p-3 rounded-xl bg-slate-950 border border-rose-900/60 flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-rose-200">🚫 Vehículo #${b.interno} — Motivo: <span class="text-amber-300">${b.reason || 'Sanción'}</span></div>
+          <button onclick="adminSetVehicleBlock(false, '${b.interno}')" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black">✅ Habilitar</button>
+        </div>`).join("");
+    }
+
+    checkAdminSession();
+    renderAdminBlockedList();
   </script>
 </body>
 </html>

@@ -64,6 +64,20 @@
     </div>
   </div>
 
+  <!-- BLOQUEO POR ADMINISTRACIÓN (NO PAGO / SANCIÓN) -->
+  <div id="app-blocked-overlay" class="hidden fixed inset-0 z-[60] bg-slate-950/98 flex items-center justify-center p-5">
+    <div class="max-w-sm w-full bg-slate-900 border-2 border-rose-500 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+      <div class="text-4xl">🔒</div>
+      <h2 class="text-lg font-black text-rose-400">App Deshabilitada</h2>
+      <p id="app-blocked-msg" class="text-xs text-slate-200 leading-relaxed">
+        Su vehículo ha sido deshabilitado por Administración. Comuníquese con Despacho Alfa Transportes S.A.
+      </p>
+      <button onclick="driverLogout()" class="w-full py-2.5 rounded-2xl bg-slate-800 text-slate-200 font-bold text-xs">
+        Cerrar Sesión
+      </button>
+    </div>
+  </div>
+
   <!-- BLOQUEO POR GPS OBLIGATORIO -->
   <div id="gps-lock-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-5">
     <div class="max-w-sm w-full bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
@@ -243,6 +257,32 @@
       document.getElementById("driver-login-view").classList.remove("hidden");
     }
 
+    async function checkVehicleAppBlock() {
+      if (!currentInterno) return;
+      let blockedInfo = null;
+      try {
+        const localMap = JSON.parse(localStorage.getItem("alfa_app_blocks_v1") || "{}") || {};
+        if (localMap[currentInterno] && localMap[currentInterno].blocked) blockedInfo = localMap[currentInterno];
+      } catch (e) {}
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          const res = await fetch("/api/rtdb/app_bloqueos/" + encodeURIComponent(currentInterno) + ".json", { cache: "no-store" });
+          if (res.ok) {
+            const remote = await res.json();
+            blockedInfo = (remote && remote.blocked) ? remote : null;
+          }
+        } catch (e) {}
+      }
+      const ov = document.getElementById("app-blocked-overlay");
+      const msg = document.getElementById("app-blocked-msg");
+      if (blockedInfo && blockedInfo.blocked) {
+        if (ov) ov.classList.remove("hidden");
+        if (msg) msg.innerHTML = "La App del vehículo <b>#" + currentInterno + "</b> fue deshabilitada por: <b class='text-amber-300'>" + (blockedInfo.reason || "No Pago / Sanción") + "</b>.<br><br>Comuníquese con Administración Alfa Transportes S.A.";
+      } else {
+        if (ov) ov.classList.add("hidden");
+      }
+    }
+
     async function refreshPoolNow() {
       const snap = getActiveSnapshot();
       const dateStr = snap.dateStr || window.AlfaFreeTripsPool.getTodayStr();
@@ -257,6 +297,7 @@
       if (addSel && !addSel.options.length) {
         addSel.innerHTML = AUTO_600_ROUTES.map(r => '<option value="' + r + '">' + r + '</option>').join('');
       }
+      checkVehicleAppBlock();
       requestMandatoryGPS();
       refreshPoolNow();
     }
@@ -680,7 +721,7 @@
       }
       renderMobile();
     }, 1000);
-    setInterval(() => { if (currentInterno && !isAuto600(currentInterno)) refreshPoolNow(); }, 4000);
+    setInterval(() => { if (currentInterno) { checkVehicleAppBlock(); if (!isAuto600(currentInterno)) refreshPoolNow(); } }, 4000);
   </script>
 </body>
 </html>
