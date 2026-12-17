@@ -110,9 +110,14 @@
         <div class="text-right">
           <div id="mob-date" class="text-[10px] font-bold text-slate-300">----</div>
           <div id="mob-clock" class="mono text-base font-black text-white">00:00:00</div>
-          <button onclick="driverLogout()" class="mt-1 px-2.5 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
-            Salir
-          </button>
+          <div class="mt-1 flex items-center justify-end gap-1.5">
+            <button onclick="uploadDriverRouteTrack(true)" class="px-2 py-0.5 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold" title="Enviar recorrido GPS guardado al Despacho">
+              📤 Recorrido
+            </button>
+            <button onclick="driverLogout()" class="px-2.5 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
+              Salir
+            </button>
+          </div>
         </div>
       </div>
 
@@ -401,6 +406,68 @@
       renderMobile();
     }
 
+    function getTrackStorageKey(dateStr, interno) {
+      return "alfa_driver_track_v1_" + dateStr + "_" + String(interno);
+    }
+
+    function saveGpsTrackPoint(interno, pos) {
+      if (!interno || !pos || !pos.coords) return;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const key = getTrackStorageKey(dateStr, interno);
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || "[]") || []; } catch (e) {}
+      const nowTs = Date.now();
+      const last = list[list.length - 1];
+      // Guardar máximo 1 punto cada 15 segundos para optimizar memoria
+      if (last && (nowTs - last.ts) < 15000) return;
+      list.push({
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        speed: Math.round((pos.coords.speed || 0) * 3.6),
+        hm: new Date().toTimeString().slice(0, 8),
+        ts: nowTs
+      });
+      if (list.length > 1500) list = list.slice(-1500);
+      try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) {}
+    }
+
+    async function uploadDriverRouteTrack(showAlert) {
+      if (!currentInterno) return;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const key = getTrackStorageKey(dateStr, currentInterno);
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(key) || "[]") || []; } catch (e) {}
+      if (!list.length) {
+        if (showAlert) alert("Aún no hay puntos de recorrido GPS guardados hoy.");
+        return;
+      }
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          await fetch("/api/rtdb/flota_recorridos/" + encodeURIComponent(dateStr) + "/" + encodeURIComponent(currentInterno) + ".json", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(list)
+          });
+          if (showAlert) alert("✅ Recorrido GPS enviado al Despacho (" + list.length + " puntos guardados hoy).");
+        } catch (e) {
+          if (showAlert) alert("⚠️ No se pudo enviar el recorrido ahora; sigue guardado en el celular.");
+        }
+      }
+    }
+
+    async function checkRouteConsultRequest() {
+      if (!currentInterno || !window.location || !/^https?:$/i.test(window.location.protocol)) return;
+      try {
+        const res = await fetch("/api/rtdb/solicitar_recorrido/" + encodeURIComponent(currentInterno) + ".json", { cache: "no-store" });
+        if (!res.ok) return;
+        const reqObj = await res.json();
+        if (reqObj && reqObj.pending) {
+          await uploadDriverRouteTrack(false);
+          await fetch("/api/rtdb/solicitar_recorrido/" + encodeURIComponent(currentInterno) + ".json", { method: "DELETE" });
+        }
+      } catch (e) {}
+    }
+
     let _gpsWatchId = null;
     function requestMandatoryGPS() {
       const overlay = document.getElementById("gps-lock-overlay");
@@ -416,6 +483,7 @@
       _gpsWatchId = navigator.geolocation.watchPosition(
         (pos) => {
           if (overlay) overlay.classList.add("hidden");
+          saveGpsTrackPoint(currentInterno, pos);
           if (currentInterno && window.location && /^https?:$/i.test(window.location.protocol)) {
             fetch("/api/rtdb/flota_gps/" + encodeURIComponent(currentInterno) + ".json", {
               method: "PUT",
@@ -721,7 +789,7 @@
       }
       renderMobile();
     }, 1000);
-    setInterval(() => { if (currentInterno) { checkVehicleAppBlock(); if (!isAuto600(currentInterno)) refreshPoolNow(); } }, 4000);
+    setInterval(() => { if (currentInterno) { checkVehicleAppBlock(); checkRouteConsultRequest(); if (!isAuto600(currentInterno)) refreshPoolNow(); } }, 4000);
   </script>
 </body>
 </html>
