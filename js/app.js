@@ -4854,7 +4854,7 @@ ${previewMsg}
       .addTo(gpsMapInstance);
 
     gpsGeofenceGroup = window.L.layerGroup().addTo(gpsMapInstance);
-    Object.values(window.AlfaGpsTracker.LANDMARKS).forEach((lm) => {
+    Object.values(window.AlfaGpsTracker.getEffectiveLandmarks()).forEach((lm) => {
       window.L.circle([lm.lat, lm.lng], {
         radius: lm.radiusM,
         color: "#38bdf8",

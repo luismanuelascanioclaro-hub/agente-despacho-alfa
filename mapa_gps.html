@@ -70,6 +70,7 @@
     const vehLayer = L.layerGroup().addTo(map);
     let pickMode = false;
     let pendingLatLng = null;
+    let editingCpId = null;
 
     function togglePickMode() {
       pickMode = !pickMode;
@@ -103,6 +104,7 @@
       const radiusM = Math.max(30, parseInt(document.getElementById("cp-radius-inp").value || "150", 10) || 150);
       const obligatorio = document.getElementById("cp-oblig-sel").value === "1";
       await window.AlfaGPS.saveCustomLandmark({
+        id: editingCpId || undefined,
         name,
         lat: pendingLatLng.lat,
         lng: pendingLatLng.lng,
@@ -110,6 +112,7 @@
         obligatorio
       });
       pendingLatLng = null;
+      editingCpId = null;
       document.getElementById("cp-form-box").classList.add("hidden");
       if (pickMode) togglePickMode();
       refreshAll();
@@ -124,8 +127,22 @@
       document.getElementById("cp-name-inp").focus();
     }
 
+    function editCp(id) {
+      const lm = window.AlfaGPS.getEffectiveLandmarks()[id];
+      if (!lm) return;
+      editingCpId = id;
+      pendingLatLng = { lat: lm.lat, lng: lm.lng };
+      document.getElementById("cp-coords-txt").textContent = "Editando • Lat: " + lm.lat + " , Lng: " + lm.lng;
+      document.getElementById("cp-name-inp").value = lm.name || "";
+      document.getElementById("cp-radius-inp").value = lm.radiusM || 150;
+      document.getElementById("cp-oblig-sel").value = (lm.obligatorio !== false) ? "1" : "0";
+      document.getElementById("cp-form-box").classList.remove("hidden");
+      document.getElementById("cp-name-inp").focus();
+    }
+
     function cancelNewCpForm() {
       pendingLatLng = null;
+      editingCpId = null;
       document.getElementById("cp-form-box").classList.add("hidden");
       if (pickMode) togglePickMode();
     }
@@ -161,7 +178,10 @@
               <div class="text-xs font-black text-white">${lm.name}</div>
               <div class="text-[10px] text-slate-400">Radio: ${lm.radiusM || 150}m</div>
             </div>
-            <button onclick="removeCp('${lm.id}')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold" title="Quitar punto">🗑️</button>
+            <div class="flex gap-1">
+              <button onclick="editCp('${lm.id}')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500 text-slate-300 hover:text-slate-950 text-[10px] font-bold" title="Modificar punto">✏️</button>
+              <button onclick="removeCp('${lm.id}')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold" title="Quitar punto">🗑️</button>
+            </div>
           </div>
           <button onclick="toggleOblig('${lm.id}')"
                   class="w-full py-1 rounded-lg text-[10px] font-black ${lm.obligatorio !== false ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 text-slate-300 border border-slate-700'}">
