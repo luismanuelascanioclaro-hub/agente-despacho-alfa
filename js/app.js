@@ -560,6 +560,61 @@
 
   // Acciones expuestas a la interfaz
   window.AlfaApp = {
+    async verRecorridoVehiculo() {
+      const inp = document.getElementById("route-lookup-interno");
+      const statusEl = document.getElementById("route-lookup-status");
+      const interno = String((inp && inp.value) || "").trim();
+      if (!interno) {
+        if (statusEl) statusEl.innerHTML = `<span class="text-amber-300 font-bold">⚠ Escribe un número interno primero.</span>`;
+        return;
+      }
+      if (statusEl) statusEl.innerHTML = `<span class="text-sky-300">Buscando recorrido de #${interno}...</span>`;
+
+      const dateStr = state.adminGpsDate || state.dateStr;
+      let pts = [];
+      try {
+        const localData = typeof getAdminGpsDataForDate === "function" ? getAdminGpsDataForDate(dateStr) : null;
+        if (localData && localData.routes && Array.isArray(localData.routes[interno])) {
+          pts = localData.routes[interno];
+        }
+      } catch (_) {}
+
+      if (!pts.length && typeof location !== "undefined" && location.protocol.startsWith("http")) {
+        try {
+          const res = await fetch(`/api/rtdb/gps_history/${encodeURIComponent(dateStr)}/${encodeURIComponent(interno)}.json`);
+          if (res.ok) {
+            const raw = await res.json();
+            if (Array.isArray(raw)) pts = raw.filter(Boolean);
+            else if (raw && typeof raw === "object") pts = Object.values(raw).filter(Boolean);
+          }
+        } catch (_) {}
+      }
+
+      if (!pts.length) {
+        if (gpsHistoryLayer) gpsHistoryLayer.clearLayers();
+        if (statusEl) statusEl.innerHTML = `<span class="text-rose-300 font-bold">Sin puntos GPS registrados hoy para el #${interno}.</span>`;
+        return;
+      }
+
+      if (typeof drawAdminHistoryOnMap === "function") {
+        drawAdminHistoryOnMap(pts);
+      }
+      const maxSpeed = pts.reduce((m, p) => Math.max(m, Number(p.speed || 0)), 0);
+      const firstTime = pts[0].time || "--:--";
+      const lastTime = pts[pts.length - 1].time || "--:--";
+      if (statusEl) {
+        statusEl.innerHTML = `<span class="text-emerald-300 font-bold">✅ #${interno}: ${pts.length} pts · ${firstTime} → ${lastTime} · Máx ${maxSpeed} km/h</span>`;
+      }
+    },
+
+    limpiarRecorridoVehiculo() {
+      if (gpsHistoryLayer) gpsHistoryLayer.clearLayers();
+      const inp = document.getElementById("route-lookup-interno");
+      if (inp) inp.value = "";
+      const statusEl = document.getElementById("route-lookup-status");
+      if (statusEl) statusEl.innerHTML = `Ingresa el número interno para trazar su recorrido en el mapa.`;
+    },
+
     switchTab(tab) {
       state.activeTab = tab;
       renderAll();
