@@ -222,8 +222,27 @@
 
       document.getElementById("tv-modality-badge").textContent = `${snap.modalityLabel} (${snap.totalBuses} BUSES)`;
       document.getElementById("tv-subtitle").textContent = `${snap.shiftLabel} · ${snap.agentRunning ? "Piloto Automático Activo" : "Monitoreo de Sala"}`;
-      document.getElementById("tv-date").textContent = snap.dateStr;
-      document.getElementById("tv-clock").textContent = snap.clockHms;
+      const _now = new Date();
+      const _secNow = _now.getHours() * 3600 + _now.getMinutes() * 60 + _now.getSeconds();
+      const _minNow = _secNow / 60;
+      document.getElementById("tv-date").textContent = snap.dateStr || _now.toISOString().slice(0, 10);
+      document.getElementById("tv-clock").textContent = _now.toTimeString().slice(0, 8);
+
+      // Filtrar siempre upcoming contra la hora real actual para que nunca se quede pegado un turno pasado
+      let liveUpcoming = Array.isArray(snap.upcoming) ? snap.upcoming.filter((d) => Number(d.startMin) >= _minNow - 1) : [];
+      if (liveUpcoming.length === 0 && Array.isArray(snap.cards) && snap.cards.length) {
+        const rebuilt = [];
+        snap.cards.forEach((c) => {
+          (c.trips || []).forEach((t) => {
+            if (Number(t.startMin) >= _minNow - 1) {
+              rebuilt.push({ ...t, interno: c.vehicle.interno, placa: c.vehicle.placa, conductor: c.vehicle.conductor, cardId: c.cardId });
+            }
+          });
+        });
+        rebuilt.sort((a, b) => Number(a.startMin) - Number(b.startMin));
+        liveUpcoming = rebuilt.slice(0, 10);
+      }
+      snap = { ...snap, secNow: _secNow, upcoming: liveUpcoming };
       document.getElementById("tv-kpi-counter").textContent = `${snap.dispatchedCount} de ${snap.totalAssigned} viajes despachados`;
 
       // Verificar si hay un llamado reciente (< 20 segundos)
