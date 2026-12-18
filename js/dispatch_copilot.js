@@ -3,8 +3,18 @@
 (function () {
   const TERMINAL_COORDS = { lat: 8.2345, lng: -73.3555 };
   const LEARNING_KEY = "alfa_copilot_learning_v1";
+  const AUTO_MODE_KEY = "alfa_copilot_auto_mode_v1";
   const dismissedIds = new Set();
   const recordedToday = new Set();
+  const autoExecutedIds = new Set();
+
+  function isAutoMode() {
+    try {
+      return localStorage.getItem(AUTO_MODE_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
 
   function loadLearning() {
     try {
@@ -149,13 +159,49 @@
     return alerts;
   }
 
+  async function executeRelief(a) {
+    if (!a || !a.candidate || autoExecutedIds.has(a.id)) return false;
+    autoExecutedIds.add(a.id);
+    try {
+      if (window.AlfaFreeTripsPool) {
+        const dateStr = window.AlfaFreeTripsPool.getTodayStr();
+        const poolId = window.AlfaFreeTripsPool.makeTripKey(a.interno, a.trip);
+        await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, {
+          id: poolId,
+          fromInterno: String(a.interno),
+          routeName: a.trip.routeName || "",
+          startHm: a.trip.startHm || "",
+          endHm: a.trip.endHm || "",
+          reason: `Auto-Relevo IA (+${a.delayMin}m)`,
+          status: "ASIGNADO",
+          assignedTo: String(a.candidate.interno),
+          assignedAt: Date.now()
+        });
+      }
+      dismissedIds.add(a.id);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function renderPanel(alerts) {
     const el = document.getElementById("dispatch-copilot-panel");
     if (!el) return;
+    const autoOn = isAutoMode();
+    const modeBtn = `
+      <button onclick="AlfaCopilot.toggleAutoMode()"
+              class="px-2.5 py-1 rounded-full text-[10px] font-black border ${
+                autoOn
+                  ? "bg-purple-600/30 text-purple-200 border-purple-400/60"
+                  : "bg-slate-800 text-slate-300 border-slate-700"
+              }">
+        ${autoOn ? "🤖 Piloto Automático: ON" : "🧑‍✈️ Modo Copiloto"}
+      </button>`;
 
     if (!alerts.length) {
       el.innerHTML = `
-        <div class="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between gap-3">
+        <div class="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <span class="text-base">🧠</span>
             <div>
@@ -163,16 +209,19 @@
               <div class="text-[11px] text-slate-400">Sin retrasos críticos detectados en los vehículos con GPS activo.</div>
             </div>
           </div>
-          <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-black border border-emerald-500/30">● OPERACIÓN NORMAL</span>
+          <div class="flex items-center gap-2">
+            ${modeBtn}
+            <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-black border border-emerald-500/30">● OPERACIÓN NORMAL</span>
+          </div>
         </div>`;
       return;
     }
 
     el.innerHTML = `
       <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="text-xs font-black text-amber-300">🧠 Copiloto de Despacho IA · ${alerts.length} alerta(s) en vivo</div>
-          <span class="text-[10px] text-slate-400">Razonamiento automático GPS + Horario</span>
+          <div class="flex items-center gap-2">${modeBtn}</div>
         </div>
         <div class="space-y-2">
           ${alerts.slice(0, 5).map((a) => {
@@ -208,6 +257,13 @@
       const cards = (snap && snap.cards) || [];
       const gpsMap = (window.AlfaGpsTracker && window.AlfaGpsTracker.getLastPositions && window.AlfaGpsTracker.getLastPositions()) || {};
       const alerts = evaluate(cards, gpsMap);
+      if (isAutoMode()) {
+        for (const a of alerts) {
+          if (a.severity === "CRITICO" && a.candidate) {
+            executeRelief(a);
+          }
+        }
+      }
       renderPanel(alerts);
     } catch (_) {}
   }
@@ -215,6 +271,12 @@
   window.AlfaCopilot = {
     evaluate,
     tick,
+    toggleAutoMode() {
+      try {
+        localStorage.setItem(AUTO_MODE_KEY, isAutoMode() ? "0" : "1");
+      } catch (_) {}
+      tick();
+    },
     dismiss(id) {
       dismissedIds.add(id);
       tick();
