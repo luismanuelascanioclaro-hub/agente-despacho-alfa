@@ -89,15 +89,9 @@
       custom = JSON.parse(localStorage.getItem(CUSTOM_LM_KEY) || "{}") || {};
     } catch (e) {}
     const merged = {};
-    Object.keys(LANDMARKS).forEach((k) => {
-      merged[k] = { id: k, obligatorio: true, ...LANDMARKS[k], ...(custom[k] || {}) };
-    });
     Object.keys(custom).forEach((k) => {
-      if (!merged[k] && custom[k] && !custom[k]._deleted) {
+      if (custom[k] && !custom[k]._deleted && typeof custom[k].lat === "number" && typeof custom[k].lng === "number") {
         merged[k] = { id: k, obligatorio: true, ...custom[k] };
-      }
-      if (custom[k] && custom[k]._deleted) {
-        delete merged[k];
       }
     });
     return merged;

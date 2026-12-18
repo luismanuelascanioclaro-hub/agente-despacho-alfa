@@ -15,7 +15,7 @@
   <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-2.5">
       <span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-black text-xs">ALFA GPS</span>
-      <h1 class="text-sm md:text-base font-black text-white">Mapa de Ocaña y Puntos de Control</h1>
+      <h1 class="text-sm md:text-base font-black text-white">Mapa de Ocaña y Puntos de Control Reales</h1>
     </div>
     <div class="flex items-center gap-2">
       <button id="btn-pick" onclick="togglePickMode()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
@@ -29,10 +29,28 @@
 
   <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
     <div id="map" class="lg:col-span-9 h-full w-full bg-slate-950"></div>
-    <aside class="lg:col-span-3 bg-slate-900 border-l border-slate-800 p-3 flex flex-col min-h-0">
-      <div class="mb-2">
+    <aside class="lg:col-span-3 bg-slate-900 border-l border-slate-800 p-3 flex flex-col min-h-0 space-y-3">
+      <!-- Formulario directo al hacer clic en el mapa -->
+      <div id="cp-form-box" class="hidden bg-slate-950 border-2 border-amber-400 rounded-2xl p-3 space-y-2">
+        <div class="text-xs font-black text-amber-300">📌 Nuevo Punto de Control</div>
+        <div id="cp-coords-txt" class="text-[10px] font-mono text-slate-400">Lat: -- , Lng: --</div>
+        <input id="cp-name-inp" type="text" placeholder="Nombre (ej: Parque 29 de Mayo)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white font-bold" />
+        <div class="flex gap-2">
+          <input id="cp-radius-inp" type="number" value="150" min="30" max="1000" class="w-24 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white font-bold" title="Radio en metros" />
+          <select id="cp-oblig-sel" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white font-bold">
+            <option value="1">🔴 Obligatorio</option>
+            <option value="0">⚪ Opcional</option>
+          </select>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="saveNewCpFromForm()" class="flex-1 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">💾 Guardar</button>
+          <button onclick="cancelNewCpForm()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+
+      <div>
         <h2 class="text-xs font-black uppercase text-amber-300">Puntos de Control Activos</h2>
-        <p class="text-[11px] text-slate-400">Haz clic en "Colocar Punto" y luego toca el mapa. Cambia entre Obligatorio u Opcional, o quítalo.</p>
+        <p class="text-[11px] text-slate-400">Pulsa <b>📍 Colocar Punto en el Mapa</b>, haz clic en el lugar exacto y guarda.</p>
       </div>
       <div id="cp-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
     </aside>
@@ -48,33 +66,54 @@
     const cpLayer = L.layerGroup().addTo(map);
     const vehLayer = L.layerGroup().addTo(map);
     let pickMode = false;
+    let pendingLatLng = null;
 
     function togglePickMode() {
       pickMode = !pickMode;
       const btn = document.getElementById("btn-pick");
-      btn.textContent = pickMode ? "🎯 Haz clic en el mapa... (Cancelar)" : "📍 Colocar Punto en el Mapa";
+      btn.textContent = pickMode ? "🎯 Haz clic en el mapa ahora... (Cancelar)" : "📍 Colocar Punto en el Mapa";
       btn.className = pickMode
         ? "px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black animate-pulse"
         : "px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black";
+      document.getElementById("map").style.cursor = pickMode ? "crosshair" : "";
     }
 
-    map.on("click", async (ev) => {
+    map.on("click", (ev) => {
       if (!pickMode) return;
-      const name = prompt("Nombre del Punto de Control:", "Paradero Nuevo");
-      if (!name || !name.trim()) return;
-      const radiusStr = prompt("Radio de detección en metros:", "150");
-      const radiusM = Math.max(40, parseInt(radiusStr || "150", 10) || 150);
-      const obligatorio = confirm("¿Este punto es OBLIGATORIO?\n\nAceptar = 🔴 OBLIGATORIO\nCancelar = ⚪ OPCIONAL");
-      await window.AlfaGPS.saveCustomLandmark({
-        name: name.trim(),
+      pendingLatLng = {
         lat: Number(ev.latlng.lat.toFixed(6)),
-        lng: Number(ev.latlng.lng.toFixed(6)),
+        lng: Number(ev.latlng.lng.toFixed(6))
+      };
+      document.getElementById("cp-coords-txt").textContent = "Lat: " + pendingLatLng.lat + " , Lng: " + pendingLatLng.lng;
+      document.getElementById("cp-form-box").classList.remove("hidden");
+      document.getElementById("cp-name-inp").value = "";
+      document.getElementById("cp-name-inp").focus();
+    });
+
+    async function saveNewCpFromForm() {
+      if (!pendingLatLng) return;
+      const name = (document.getElementById("cp-name-inp").value || "").trim();
+      if (!name) return alert("Escribe un nombre para el punto de control.");
+      const radiusM = Math.max(30, parseInt(document.getElementById("cp-radius-inp").value || "150", 10) || 150);
+      const obligatorio = document.getElementById("cp-oblig-sel").value === "1";
+      await window.AlfaGPS.saveCustomLandmark({
+        name,
+        lat: pendingLatLng.lat,
+        lng: pendingLatLng.lng,
         radiusM,
         obligatorio
       });
-      togglePickMode();
+      pendingLatLng = null;
+      document.getElementById("cp-form-box").classList.add("hidden");
+      if (pickMode) togglePickMode();
       refreshAll();
-    });
+    }
+
+    function cancelNewCpForm() {
+      pendingLatLng = null;
+      document.getElementById("cp-form-box").classList.add("hidden");
+      if (pickMode) togglePickMode();
+    }
 
     async function toggleOblig(id) {
       const lms = window.AlfaGPS.getEffectiveLandmarks();
@@ -85,7 +124,6 @@
     }
 
     async function removeCp(id) {
-      if (!confirm("¿Quitar este punto de control del mapa?")) return;
       await window.AlfaGPS.saveCustomLandmark({ id, _deleted: true });
       refreshAll();
     }
@@ -101,7 +139,7 @@
         L.marker([lm.lat, lm.lng]).bindPopup("<b>" + lm.name + "</b><br>" + (isOblig ? "🔴 OBLIGATORIO" : "⚪ OPCIONAL") + " (" + (lm.radiusM || 150) + "m)").addTo(cpLayer);
       });
 
-      document.getElementById("cp-list").innerHTML = list.map((lm) => `
+      document.getElementById("cp-list").innerHTML = list.length ? list.map((lm) => `
         <div class="p-2.5 rounded-xl bg-slate-950 border ${lm.obligatorio !== false ? 'border-rose-500/40' : 'border-slate-800'} space-y-1.5">
           <div class="flex items-start justify-between gap-2">
             <div>
@@ -114,9 +152,8 @@
                   class="w-full py-1 rounded-lg text-[10px] font-black ${lm.obligatorio !== false ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 text-slate-300 border border-slate-700'}">
             ${lm.obligatorio !== false ? '🔴 OBLIGATORIO (Clic para cambiar)' : '⚪ OPCIONAL (Clic para cambiar)'}
           </button>
-        </div>`).join("");
+        </div>`).join("") : '<div class="text-xs text-slate-500 text-center py-6">No hay puntos de control colocados.<br>Pulsa <b>📍 Colocar Punto en el Mapa</b> para agregar los reales.</div>';
 
-      // Mostrar vehículos GPS en vivo
       if (window.location && /^https?:$/i.test(window.location.protocol)) {
         try {
           const res = await fetch("/api/rtdb/flota_gps.json", { cache: "no-store" });
