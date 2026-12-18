@@ -1,8 +1,48 @@
-// Copiloto de Despacho en Tiempo Real (Fase 1)
-// Analiza GPS real + puntos de control + horarios para detectar retrasos y sugerir relevos.
+// Copiloto de Despacho en Tiempo Real (Fase 1 + Fase 2: Memoria y Aprendizaje)
+// Analiza GPS real + puntos de control + horarios, y aprende tiempos reales por ruta/hora.
 (function () {
   const TERMINAL_COORDS = { lat: 8.2345, lng: -73.3555 };
+  const LEARNING_KEY = "alfa_copilot_learning_v1";
   const dismissedIds = new Set();
+  const recordedToday = new Set();
+
+  function loadLearning() {
+    try {
+      return JSON.parse(localStorage.getItem(LEARNING_KEY) || "{}") || {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveLearning(mem) {
+    try {
+      localStorage.setItem(LEARNING_KEY, JSON.stringify(mem));
+      if (typeof location !== "undefined" && location.protocol.startsWith("http")) {
+        fetch("/api/rtdb/copilot_learning.json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mem)
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function makePatternKey(routeName, startHm) {
+    const hour = String(startHm || "00:00").split(":")[0].padStart(2, "0");
+    return `${String(routeName || "RUTA").trim().toUpperCase()}|${hour}`;
+  }
+
+  function recordObservation(routeName, startHm, delayMin, obsId) {
+    if (recordedToday.has(obsId)) return;
+    recordedToday.add(obsId);
+    const mem = loadLearning();
+    const key = makePatternKey(routeName, startHm);
+    const cur = mem[key] || { samples: 0, avgDelayMin: 0, dismissed: 0 };
+    const n = cur.samples + 1;
+    const avg = cur.samples === 0 ? delayMin : Number((cur.avgDelayMin * 0.75 + delayMin * 0.25).toFixed(1));
+    mem[key] = { ...cur, samples: n, avgDelayMin: avg, lastUpdated: Date.now() };
+    saveLearning(mem);
+  }
 
   function haversineKm(lat1, lng1, lat2, lng2) {
     const R = 6371;
@@ -75,6 +115,16 @@
       if (delayMin < 2) continue;
 
       const alertId = `${interno}_${nextTrip.startHm}`;
+      const patternKey = makePatternKey(nextTrip.routeName, nextTrip.startHm);
+      recordObservation(nextTrip.routeName, nextTrip.startHm, delayMin, alertId);
+
+      const mem = loadLearning();
+      const learned = mem[patternKey];
+      const extraTol = learned && learned.samples >= 3 && learned.avgDelayMin >= 3
+        ? Math.min(4, Math.round(learned.avgDelayMin * 0.5))
+        : 0;
+      if (delayMin < 2 + extraTol) continue;
+
       if (dismissedIds.has(alertId)) continue;
 
       const severity = delayMin >= 10 ? "CRITICO" : delayMin >= 5 ? "MODERADO" : "LEVE";
@@ -82,6 +132,8 @@
 
       alerts.push({
         id: alertId,
+        patternKey,
+        learnedAvg: learned && learned.samples >= 3 ? learned.avgDelayMin : null,
         interno,
         placa: c.vehicle.placa || "",
         trip: nextTrip,
