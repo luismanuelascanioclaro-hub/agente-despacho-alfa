@@ -4,6 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const os = require("os");
 
 const PORT = parseInt(process.env.PORT || "3000", 10);
 const ROOT_DIR = __dirname;
@@ -161,6 +162,21 @@ const server = http.createServer(async (req, res) => {
   const pathname = decodeURIComponent(parsedUrl.pathname);
 
   // 1. Healthcheck para Render
+  if (req.method === "GET" && pathname === "/api/local-ip") {
+    const nets = os.networkInterfaces();
+    let ip = "";
+    for (const name of Object.keys(nets)) {
+      for (const net of nets[name] || []) {
+        if (net.family === "IPv4" && !net.internal) {
+          ip = net.address;
+          break;
+        }
+      }
+      if (ip) break;
+    }
+    return sendJson(res, 200, { ok: true, ip });
+  }
+
   if (req.method === "GET" && pathname === "/api/health") {
     return sendJson(res, 200, {
       ok: true,
