@@ -271,6 +271,21 @@
               </div>
             </div>
             <div id="gps-admin-history-panel"></div>
+            <div id="gps-checkpoints-panel" class="bg-slate-900 border border-slate-700/80 rounded-2xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-black text-amber-300">📍 Puntos de Control en el Mapa (Geocercas)</h3>
+                  <p class="text-[11px] text-slate-400">Fija puntos haciendo clic en el mapa y elige si cada punto es <b>Obligatorio</b> u <b>Opcional</b>.</p>
+                </div>
+                <div class="flex gap-2">
+                  <button id="btn-pick-cp-map" onclick="toggleMapCheckpointPicker()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
+                    📍 Fijar Punto en el Mapa
+                  </button>
+                  <button onclick="renderMapCheckpointsPanel()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold border border-slate-700">🔄</button>
+                </div>
+              </div>
+              <div id="gps-checkpoints-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto"></div>
+            </div>
             <div id="gps-config-panel"></div>
           </div>
           <div class="lg:col-span-4">
@@ -593,6 +608,77 @@
 
     checkAdminSession();
     renderAdminBlockedList();
+  </script>
+
+  <script>
+    let _pickCpMode = false;
+    let _cpMapHooked = false;
+    let _cpLayerGroup = null;
+
+    function toggleMapCheckpointPicker() {
+      _pickCpMode = !_pickCpMode;
+      const btn = document.getElementById("btn-pick-cp-map");
+      if (btn) {
+        btn.textContent = _pickCpMode ? "🎯 Haz clic en el mapa ahora... (Cancelar)" : "📍 Fijar Punto en el Mapa";
+        btn.className = _pickCpMode
+          ? "px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black animate-pulse"
+          : "px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black";
+      }
+      hookLeafletMapForCheckpoints();
+    }
+
+    function hookLeafletMapForCheckpoints() {
+      if (_cpMapHooked || typeof L === "undefined") return;
+      const mapEl = document.getElementById("gps-map-canvas");
+      const mapObj = (window.AlfaApp && window.AlfaApp._gpsMap) || (mapEl && mapEl._leaflet_map);
+      if (!mapObj) return;
+      _cpMapHooked = true;
+      mapObj.on("click", async (ev) => {
+        if (!_pickCpMode) return;
+        const name = prompt("Nombre del Punto de Control:", "Paradero Nuevo");
+        if (!name || !name.trim()) return;
+        const radiusStr = prompt("Radio de detección en metros:", "150");
+        const radiusM = Math.max(40, parseInt(radiusStr || "150", 10) || 150);
+        const obligatorio = confirm("¿Este punto de control es OBLIGATORIO?\n\nAceptar = 🔴 OBLIGATORIO\nCancelar = ⚪ OPCIONAL");
+        await window.AlfaGPS.saveCustomLandmark({
+          name: name.trim(),
+          lat: Number(ev.latlng.lat.toFixed(6)),
+          lng: Number(ev.latlng.lng.toFixed(6)),
+          radiusM,
+          obligatorio
+        });
+        toggleMapCheckpointPicker();
+        renderMapCheckpointsPanel();
+      });
+    }
+
+    async function toggleCpObligatorio(id) {
+      const lms = window.AlfaGPS.getEffectiveLandmarks();
+      const lm = lms[id];
+      if (!lm) return;
+      await window.AlfaGPS.saveCustomLandmark({ ...lm, obligatorio: !lm.obligatorio });
+      renderMapCheckpointsPanel();
+    }
+
+    async function renderMapCheckpointsPanel() {
+      const box = document.getElementById("gps-checkpoints-list");
+      if (!box || !window.AlfaGPS) return;
+      const lms = await window.AlfaGPS.syncLandmarksFromCloud();
+      const list = Object.values(lms || {});
+      box.innerHTML = list.map((lm) => `
+        <div class="p-2.5 rounded-xl bg-slate-950 border ${lm.obligatorio !== false ? 'border-rose-500/40' : 'border-slate-800'} flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-black text-white">${lm.name}</div>
+            <div class="text-[10px] text-slate-400">Radio: ${lm.radiusM || 180}m · ${Number(lm.lat).toFixed(4)}, ${Number(lm.lng).toFixed(4)}</div>
+          </div>
+          <button onclick="toggleCpObligatorio('${lm.id}')"
+                  class="px-2.5 py-1 rounded-lg text-[10px] font-black ${lm.obligatorio !== false ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 text-slate-300 border border-slate-700'}">
+            ${lm.obligatorio !== false ? '🔴 OBLIGATORIO' : '⚪ OPCIONAL'}
+          </button>
+        </div>`).join("");
+    }
+
+    setTimeout(() => { if (window.AlfaGPS) renderMapCheckpointsPanel(); }, 1200);
   </script>
 </body>
 </html>

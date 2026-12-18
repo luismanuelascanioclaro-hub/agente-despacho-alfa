@@ -80,6 +80,65 @@
     return next;
   }
 
+
+  const CUSTOM_LM_KEY = "alfa_custom_landmarks_v1";
+
+  function getEffectiveLandmarks() {
+    let custom = {};
+    try {
+      custom = JSON.parse(localStorage.getItem(CUSTOM_LM_KEY) || "{}") || {};
+    } catch (e) {}
+    const merged = {};
+    Object.keys(LANDMARKS).forEach((k) => {
+      merged[k] = { id: k, obligatorio: true, ...LANDMARKS[k], ...(custom[k] || {}) };
+    });
+    Object.keys(custom).forEach((k) => {
+      if (!merged[k] && custom[k] && !custom[k]._deleted) {
+        merged[k] = { id: k, obligatorio: true, ...custom[k] };
+      }
+      if (custom[k] && custom[k]._deleted) {
+        delete merged[k];
+      }
+    });
+    return merged;
+  }
+
+  async function saveCustomLandmark(lmObj) {
+    let custom = {};
+    try { custom = JSON.parse(localStorage.getItem(CUSTOM_LM_KEY) || "{}") || {}; } catch (e) {}
+    const id = lmObj.id || ("CP_" + Date.now());
+    custom[id] = { ...lmObj, id };
+    try { localStorage.setItem(CUSTOM_LM_KEY, JSON.stringify(custom)); } catch (e) {}
+    if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+      try {
+        await fetch("/api/rtdb/puntos_control/" + encodeURIComponent(id) + ".json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(custom[id])
+        });
+      } catch (e) {}
+    }
+    return custom[id];
+  }
+
+  async function syncLandmarksFromCloud() {
+    if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+      try {
+        const res = await fetch("/api/rtdb/puntos_control.json", { cache: "no-store" });
+        if (res.ok) {
+          const remote = await res.json();
+          if (remote && typeof remote === "object") {
+            let custom = {};
+            try { custom = JSON.parse(localStorage.getItem(CUSTOM_LM_KEY) || "{}") || {}; } catch (e) {}
+            const next = Object.assign({}, custom, remote);
+            try { localStorage.setItem(CUSTOM_LM_KEY, JSON.stringify(next)); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+    return getEffectiveLandmarks();
+  }
+
   // Distancia Haversine en metros entre 2 coordenadas
   function distanceMeters(lat1, lng1, lat2, lng2) {
     const R = 6371000;
@@ -254,7 +313,7 @@
   function checkAutoGeofences(plan, positions, dateStr, minNowFloat) {
     if (!window.AlfaControl || !plan || !positions) return 0;
     let hits = 0;
-    const lmList = Object.values(LANDMARKS);
+    const lmList = Object.values(getEffectiveLandmarks());
 
     plan.cards.forEach((card) => {
       const interno = String(card.vehicle.interno);
