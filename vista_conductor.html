@@ -102,26 +102,26 @@
     <!-- Encabezado -->
     <div class="bg-gradient-to-r from-blue-900 via-slate-900 to-emerald-950 border border-slate-700 rounded-3xl p-4 shadow-xl">
       <div class="flex items-center justify-between gap-2">
-        <div>
+        <div class="min-w-0">
           <div class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">ALFA TRANSPORTES S.A.</div>
-          <h1 id="mob-veh-title" class="text-lg font-black text-white">Vehículo #---</h1>
+          <h1 id="mob-veh-title" class="text-lg font-black text-white leading-tight">Vehículo #---</h1>
           <div id="mob-veh-sub" class="text-[11px] text-slate-300">---</div>
         </div>
-        <div class="text-right">
+        <div class="text-center shrink-0 px-2">
           <div id="mob-date" class="text-[10px] font-bold text-slate-300">----</div>
-          <div id="mob-clock" class="mono text-base font-black text-white">00:00:00</div>
-          <div class="mt-1 flex items-center justify-end gap-1.5">
-            <button id="driver-sound-btn" onclick="toggleDriverSound()" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold" title="Activar/Silenciar aviso sonoro">
-              🔊 Sonido
-            </button>
-            <button onclick="uploadDriverRouteTrack(true)" class="px-2 py-0.5 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-bold" title="Enviar recorrido GPS guardado al Despacho">
-              📤 Recorrido
-            </button>
-            <button onclick="driverLogout()" class="px-2.5 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-bold">
-              Salir
-            </button>
-          </div>
+          <div id="mob-clock" class="mono text-lg font-black text-white tracking-wide">00:00:00</div>
         </div>
+      </div>
+      <div class="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-center gap-2">
+        <button id="driver-sound-btn" onclick="toggleDriverSound()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold" title="Activar/Silenciar aviso sonoro">
+          🔊 Sonido
+        </button>
+        <button onclick="uploadDriverRouteTrack(true)" class="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11px] font-bold" title="Enviar recorrido GPS guardado al Despacho">
+          📤 Recorrido
+        </button>
+        <button onclick="driverLogout()" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold">
+          Salir
+        </button>
       </div>
 
       <div id="pwa-install-pill" class="hidden mt-3 pt-2.5 border-t border-white/10">
