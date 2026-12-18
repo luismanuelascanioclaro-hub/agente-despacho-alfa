@@ -18,6 +18,10 @@
     }
 
     /* En pantalla ocultamos el contenedor raíz de impresión térmica directa */
+    header { z-index: 1000 !important; }
+    #gps-map-canvas { position: relative; z-index: 1 !important; }
+    #gps-map-canvas .leaflet-pane, #gps-map-canvas .leaflet-top, #gps-map-canvas .leaflet-bottom, #gps-map-canvas .leaflet-control { z-index: 10 !important; }
+
     #thermal-print-root {
       display: none;
     }
