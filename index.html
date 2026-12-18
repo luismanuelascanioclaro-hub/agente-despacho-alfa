@@ -630,7 +630,7 @@
     function hookLeafletMapForCheckpoints() {
       if (_cpMapHooked || typeof L === "undefined") return;
       const mapEl = document.getElementById("gps-map-canvas");
-      const mapObj = (window.AlfaApp && window.AlfaApp._gpsMap) || (mapEl && mapEl._leaflet_map);
+      const mapObj = window._alfaGpsMap || (window.AlfaApp && window.AlfaApp._gpsMap);
       if (!mapObj) return;
       _cpMapHooked = true;
       mapObj.on("click", async (ev) => {
