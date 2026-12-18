@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapa GPS y Puntos de Control - Alfa Transportes S.A.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { margin: 0; background: #0b1120; color: #f8fafc; font-family: system-ui, sans-serif; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-black text-xs">ALFA GPS</span>
+      <h1 class="text-sm md:text-base font-black text-white">Mapa de Ocaña y Puntos de Control</h1>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btn-pick" onclick="togglePickMode()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
+        📍 Colocar Punto en el Mapa
+      </button>
+      <button onclick="refreshAll()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700">
+        🔄 Actualizar
+      </button>
+    </div>
+  </header>
+
+  <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+    <div id="map" class="lg:col-span-9 h-full w-full bg-slate-950"></div>
+    <aside class="lg:col-span-3 bg-slate-900 border-l border-slate-800 p-3 flex flex-col min-h-0">
+      <div class="mb-2">
+        <h2 class="text-xs font-black uppercase text-amber-300">Puntos de Control Activos</h2>
+        <p class="text-[11px] text-slate-400">Haz clic en "Colocar Punto" y luego toca el mapa. Cambia entre Obligatorio u Opcional, o quítalo.</p>
+      </div>
+      <div id="cp-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+    </aside>
+  </div>
+
+  <script src="js/gps_tracker.js"></script>
+  <script>
+    const map = L.map("map", { zoomControl: true }).setView([8.2377, -73.3560], 14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const cpLayer = L.layerGroup().addTo(map);
+    const vehLayer = L.layerGroup().addTo(map);
+    let pickMode = false;
+
+    function togglePickMode() {
+      pickMode = !pickMode;
+      const btn = document.getElementById("btn-pick");
+      btn.textContent = pickMode ? "🎯 Haz clic en el mapa... (Cancelar)" : "📍 Colocar Punto en el Mapa";
+      btn.className = pickMode
+        ? "px-3.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black animate-pulse"
+        : "px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black";
+    }
+
+    map.on("click", async (ev) => {
+      if (!pickMode) return;
+      const name = prompt("Nombre del Punto de Control:", "Paradero Nuevo");
+      if (!name || !name.trim()) return;
+      const radiusStr = prompt("Radio de detección en metros:", "150");
+      const radiusM = Math.max(40, parseInt(radiusStr || "150", 10) || 150);
+      const obligatorio = confirm("¿Este punto es OBLIGATORIO?\n\nAceptar = 🔴 OBLIGATORIO\nCancelar = ⚪ OPCIONAL");
+      await window.AlfaGPS.saveCustomLandmark({
+        name: name.trim(),
+        lat: Number(ev.latlng.lat.toFixed(6)),
+        lng: Number(ev.latlng.lng.toFixed(6)),
+        radiusM,
+        obligatorio
+      });
+      togglePickMode();
+      refreshAll();
+    });
+
+    async function toggleOblig(id) {
+      const lms = window.AlfaGPS.getEffectiveLandmarks();
+      const lm = lms[id];
+      if (!lm) return;
+      await window.AlfaGPS.saveCustomLandmark({ ...lm, obligatorio: !lm.obligatorio });
+      refreshAll();
+    }
+
+    async function removeCp(id) {
+      if (!confirm("¿Quitar este punto de control del mapa?")) return;
+      await window.AlfaGPS.saveCustomLandmark({ id, _deleted: true });
+      refreshAll();
+    }
+
+    async function refreshAll() {
+      const lms = await window.AlfaGPS.syncLandmarksFromCloud();
+      cpLayer.clearLayers();
+      const list = Object.values(lms || {});
+      list.forEach((lm) => {
+        const isOblig = lm.obligatorio !== false;
+        const color = isOblig ? "#f43f5e" : "#94a3b8";
+        L.circle([lm.lat, lm.lng], { radius: lm.radiusM || 150, color, fillColor: color, fillOpacity: 0.15, weight: 2 }).addTo(cpLayer);
+        L.marker([lm.lat, lm.lng]).bindPopup("<b>" + lm.name + "</b><br>" + (isOblig ? "🔴 OBLIGATORIO" : "⚪ OPCIONAL") + " (" + (lm.radiusM || 150) + "m)").addTo(cpLayer);
+      });
+
+      document.getElementById("cp-list").innerHTML = list.map((lm) => `
+        <div class="p-2.5 rounded-xl bg-slate-950 border ${lm.obligatorio !== false ? 'border-rose-500/40' : 'border-slate-800'} space-y-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-black text-white">${lm.name}</div>
+              <div class="text-[10px] text-slate-400">Radio: ${lm.radiusM || 150}m</div>
+            </div>
+            <button onclick="removeCp('${lm.id}')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold" title="Quitar punto">🗑️</button>
+          </div>
+          <button onclick="toggleOblig('${lm.id}')"
+                  class="w-full py-1 rounded-lg text-[10px] font-black ${lm.obligatorio !== false ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 text-slate-300 border border-slate-700'}">
+            ${lm.obligatorio !== false ? '🔴 OBLIGATORIO (Clic para cambiar)' : '⚪ OPCIONAL (Clic para cambiar)'}
+          </button>
+        </div>`).join("");
+
+      // Mostrar vehículos GPS en vivo
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          const res = await fetch("/api/rtdb/flota_gps.json", { cache: "no-store" });
+          if (res.ok) {
+            const data = (await res.json()) || {};
+            vehLayer.clearLayers();
+            Object.values(data).forEach((v) => {
+              if (v && typeof v.lat === "number" && typeof v.lng === "number") {
+                L.circleMarker([v.lat, v.lng], { radius: 8, color: "#10b981", fillColor: "#34d399", fillOpacity: 0.9, weight: 2 })
+                  .bindPopup("<b>Vehículo #" + v.interno + "</b><br>Velocidad: " + (v.speed || 0) + " km/h")
+                  .addTo(vehLayer);
+              }
+            });
+          }
+        } catch (e) {}
+      }
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 8000);
+  </script>
+</body>
+</html>

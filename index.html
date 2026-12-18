@@ -183,9 +183,6 @@
         <button data-tab-btn="incidents" onclick="AlfaApp.switchTab('incidents')">
           <span>🔧 3. Varados y Relevos</span>
         </button>
-        <button data-tab-btn="control" onclick="AlfaApp.switchTab('control')">
-          <span>⏱ Control de Caídos (QR)</span>
-        </button>
         <button data-tab-btn="whatsapp" onclick="AlfaApp.switchTab('whatsapp')">
           <span>📲 4. WhatsApp Conductores</span>
         </button>
@@ -201,11 +198,14 @@
         <button data-tab-btn="gps" onclick="AlfaApp.switchTab('gps')">
           <span>🗺️ 8. Mapa GPS en Vivo</span>
         </button>
-        <button data-tab-btn="freetrips" onclick="AlfaApp.switchTab('freetrips'); renderAdminFreeTripsPanel();">
-          <span>🔄 Viajes Libres (500)</span>
-        </button>
         <button data-tab-btn="recaudos" onclick="AlfaApp.switchTab('recaudos')">
           <span>💰 9. Recaudos</span>
+        </button>
+        <button data-tab-btn="control" onclick="AlfaApp.switchTab('control')">
+          <span>⏱ 10. Control de Caídos (QR)</span>
+        </button>
+        <button data-tab-btn="freetrips" onclick="AlfaApp.switchTab('freetrips'); renderAdminFreeTripsPanel();">
+          <span>🔄 11. Viajes Libres (500)</span>
         </button>
       </div>
     </header>
@@ -262,6 +262,16 @@
 
       <!-- Pestaña 8: Mapa GPS en Tiempo Real (Ocaña) -->
       <section data-tab-panel="gps" class="hidden space-y-4">
+        <div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-black text-emerald-400">🗺️ Mapa GPS y Puntos de Control (Ventana Aparte)</h3>
+            <p class="text-xs text-slate-400">Abre el mapa en su propia ventana para colocar o quitar puntos de control sin interferir con el panel.</p>
+          </div>
+          <a href="./mapa_gps.html" target="_blank" rel="noopener"
+             class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg">
+            ↗ Abrir Mapa y Puntos de Control en Ventana Aparte
+          </a>
+        </div>
         <div id="gps-top-bar"></div>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div class="lg:col-span-8 space-y-4">
