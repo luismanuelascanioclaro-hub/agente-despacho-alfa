@@ -464,6 +464,9 @@
   }
 
   window.AlfaGpsTracker = {
+    getEffectiveLandmarks,
+    saveCustomLandmark,
+    syncLandmarksFromCloud,
     OCANA_CENTER,
     LANDMARKS,
     ROUTE_PATHS,
@@ -478,4 +481,5 @@
     checkAutoGeofences,
     testFirebaseWrite
   };
+  window.AlfaGPS = window.AlfaGpsTracker;
 })();
