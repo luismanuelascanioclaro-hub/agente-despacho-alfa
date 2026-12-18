@@ -206,23 +206,49 @@
     `;
   }
 
-  // Inyecta uno o varios HTMLs de tirilla en el contenedor de impresión de 80mm y dispara window.print()
+  // Abre la tirilla en una ventana aparte (proceso independiente) para NO detener el Agente y la cierra a los 20s
   function printTicketsHTML(ticketsArray) {
     if (!ticketsArray || !ticketsArray.length) return;
-    const container = document.getElementById("thermal-print-root");
-    if (!container) return;
 
-    container.innerHTML = ticketsArray
+    const bodyHtml = ticketsArray
       .map((html, idx) => {
         const isLast = idx === ticketsArray.length - 1;
         return `<div class="${isLast ? "tirilla-page-last" : "tirilla-page-break"}">${html}</div>`;
       })
       .join("");
 
-    // Pequeño respiro de renderizado antes de disparar el spooler térmico
-    setTimeout(() => {
-      window.print();
-    }, 80);
+    const win = window.open("", "_blank", "width=420,height=740");
+    if (win) {
+      win.document.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Tirilla 80mm - Alfa S.A.</title>
+  <style>
+    @page { size: 80mm auto; margin: 0; }
+    body { margin: 0; padding: 2mm; width: 76mm; background: #fff; color: #000; font-family: 'Courier New', monospace; }
+    .tirilla-ticket { width: 72mm; margin: 0 auto; }
+    .tirilla-page-break { page-break-after: always; break-after: page; }
+  </style>
+</head>
+<body>
+  ${bodyHtml}
+  <script>
+    setTimeout(function() { try { window.print(); } catch(e) {} }, 150);
+    setTimeout(function() { try { window.close(); } catch(e) {} }, 20000);
+  </script>
+</body>
+</html>`);
+      win.document.close();
+      setTimeout(() => { try { if (!win.closed) win.close(); } catch (e) {} }, 20000);
+      return;
+    }
+
+    // Fallback si el navegador bloquea ventanas emergentes
+    const container = document.getElementById("thermal-print-root");
+    if (!container) return;
+    container.innerHTML = bodyHtml;
+    setTimeout(() => { window.print(); }, 80);
   }
 
   // Abre vista dedicada de 80mm en pestaña aparte (ideal para guardar como PDF de 80mm o revisar lote)
