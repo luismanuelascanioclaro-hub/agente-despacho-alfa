@@ -43,7 +43,7 @@
       const raw = localStorage.getItem(CFG_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
       return {
-        mode: parsed.mode || "SIM", // "SIM" | "FIREBASE" | "TRACCAR"
+        mode: (parsed.mode && parsed.mode !== "SIM") ? parsed.mode : "FIREBASE", // "SIM" | "FIREBASE" | "TRACCAR"
         firebaseUrl: parsed.firebaseUrl || ((typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) ? (window.location.origin + "/api/rtdb") : ""),
         firebaseAuth: parsed.firebaseAuth || "",
         traccarUrl: parsed.traccarUrl || "",
@@ -54,7 +54,7 @@
       };
     } catch (e) {
       return {
-        mode: "SIM",
+        mode: "FIREBASE",
         firebaseUrl: (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) ? (window.location.origin + "/api/rtdb") : "",
         firebaseAuth: "",
         traccarUrl: "",
@@ -164,6 +164,7 @@
 
   // Genera posiciones simuladas realistas usando la programacion del dia y el reloj actual
   function buildSimulatedPositions(plan, minNowFloat) {
+    return {};
     const out = {};
     if (!plan || !plan.cards) return out;
     const nowMs = Date.now();
