@@ -18,6 +18,9 @@
       <h1 class="text-sm md:text-base font-black text-white">Mapa de Ocaña y Puntos de Control Reales</h1>
     </div>
     <div class="flex items-center gap-2">
+      <button onclick="useMapCenterForCp()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black" title="Colocar punto en la mira central del mapa">
+        ➕ Punto en Centro
+      </button>
       <button id="btn-pick" onclick="togglePickMode()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
         📍 Colocar Punto en el Mapa
       </button>
@@ -91,7 +94,10 @@
     });
 
     async function saveNewCpFromForm() {
-      if (!pendingLatLng) return;
+      if (!pendingLatLng) {
+        const c = map.getCenter();
+        pendingLatLng = { lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) };
+      }
       const name = (document.getElementById("cp-name-inp").value || "").trim();
       if (!name) return alert("Escribe un nombre para el punto de control.");
       const radiusM = Math.max(30, parseInt(document.getElementById("cp-radius-inp").value || "150", 10) || 150);
@@ -107,6 +113,15 @@
       document.getElementById("cp-form-box").classList.add("hidden");
       if (pickMode) togglePickMode();
       refreshAll();
+    }
+
+    function useMapCenterForCp() {
+      const c = map.getCenter();
+      pendingLatLng = { lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) };
+      document.getElementById("cp-coords-txt").textContent = "Lat: " + pendingLatLng.lat + " , Lng: " + pendingLatLng.lng;
+      document.getElementById("cp-form-box").classList.remove("hidden");
+      document.getElementById("cp-name-inp").value = "";
+      document.getElementById("cp-name-inp").focus();
     }
 
     function cancelNewCpForm() {
