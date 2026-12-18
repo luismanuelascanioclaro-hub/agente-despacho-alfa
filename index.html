@@ -546,8 +546,19 @@
         it.swappedOutPoolId = match.res.swapTrip._poolId || window.AlfaFreeTripsPool.makeTripKey(targetInterno, match.res.swapTrip);
       }
       await window.AlfaFreeTripsPool.savePoolItem(dateStr, poolId, it);
+      const updatedPool = await window.AlfaFreeTripsPool.loadPool(dateStr);
+      const updatedCards = window.AlfaFreeTripsPool.applyPoolToCards(snap.cards || [], updatedPool);
+      const receiverCard = updatedCards.find((c) => String(c.vehicle && c.vehicle.interno) === String(targetInterno));
+      if (receiverCard && window.AlfaTirillaPrinter) {
+        const html = window.AlfaTirillaPrinter.renderFullCardTicketHTML(receiverCard, {
+          dateStr,
+          modalityLabel: "Microbuses 500",
+          shiftLabel: "Jornada Completa"
+        });
+        window.AlfaTirillaPrinter.printTicketsHTML([html]);
+      }
       renderAdminFreeTripsPanel();
-      alert("✅ Viaje asignado al Microbús #" + targetInterno + (it.swappedOutPoolId ? " (se cambió por su viaje más cercano sin afectar los demás)." : "."));
+      alert("✅ Viaje asignado al Microbús #" + targetInterno + (it.swappedOutPoolId ? " (se cambió por su viaje más cercano sin afectar los demás)." : ".") + "\n🖨️ Se envió a imprimir la tirilla completa actualizada.");
     }
   </script>
 
